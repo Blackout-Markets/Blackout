@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.30;
+
+import {AgreementEngine} from "../src/AgreementEngine.sol";
+import {BilateralEscrow} from "../src/BilateralEscrow.sol";
+import {SettlementFactory} from "../src/SettlementFactory.sol";
+import {AttestationCondition, SettlementCondition, TimeCondition} from "../src/conditions/Conditions.sol";
+import {Script, console2} from "forge-std/Script.sol";
+
+/// @notice Deploys the T1 settlement core and writes deployments/chain-<id>.json.
+///
+/// Env:
+///   OWNER                 final owner of the factory (a Safe on mainnet). Required on mainnet.
+///   ASSETS                comma-separated ERC-20 addresses to allowlist (e.g. USDG,NVDA,...)
+///   I_UNDERSTAND_MAINNET  must be "yes" on chain 4663
+///   AUDIT_REF             audit report reference, required on chain 4663
+///
+/// The deployer curates in the same run, then hands ownership to OWNER via Ownable2Step (OWNER must
+/// call acceptOwnership). The deployer keeps no role once OWNER accepts.
+contract DeployT1 is Script {
+    uint256 constant MAINNET = 4663;
+
+    function run() external {
+        address[] memory assets = vm.envOr("ASSETS", ",", new address[](0));
+        address owner = vm.envOr("OWNER", address(0));
+
+        if (block.chainid == MAINNET) {
+            require(keccak256(bytes(vm.envOr("I_UNDERSTAND_MAINNET", string("")))) == keccak256("yes"), "mainnet guard");
+            require(bytes(vm.envOr("AUDIT_REF", string(""))).length != 0, "AUDIT_REF required on mainnet");
+            require(owner != address(0) && owner.code.length != 0, "OWNER must be a Safe on mainnet");
+        }
+
+        vm.startBroadcast();
+        (, address deployer,) = vm.readCallers();
+
+        SettlementFactory factory = new SettlementFactory(deployer);
+        BilateralEscrow escrow = new BilateralEscrow(factory);
+        AgreementEngine engine = new AgreementEngine(factory);
+        TimeCondition timeC = new TimeCondition();
+        SettlementCondition settledC = new SettlementCondition(factory.registry());
+        AttestationCondition attestC = new AttestationCondition();
+
+        factory.setModule(address(escrow), true);
+        factory.setModule(address(engine), true);
+        factory.setCondition(address(timeC), true);
+        factory.setCondition(address(settledC), true);
+        factory.setCondition(address(attestC), true);
+        for (uint256 i; i < assets.length; ++i) {
+            require(assets[i].code.length != 0, "asset has no code");
+            factory.setAsset(assets[i], true);
+        }
+        if (owner != address(0) && owner != deployer) factory.transferOwnership(owner);
+        vm.stopBroadcast();
+
+        string memory k = "t1";
+        vm.serializeUint(k, "chainId", block.chainid);
+        vm.serializeAddress(k, "owner", owner == address(0) ? deployer : owner);
+        vm.serializeAddress(k, "SettlementFactory", address(factory));
+        vm.serializeAddress(k, "SettlementRegistry", address(factory.registry()));
+        vm.serializeAddress(k, "BilateralEscrow", address(escrow));
+        vm.serializeAddress(k, "AgreementEngine", address(engine));
+        vm.serializeAddress(k, "TimeCondition", address(timeC));
+        vm.serializeAddress(k, "SettlementCondition", address(settledC));
+        vm.serializeAddress(k, "AttestationCondition", address(attestC));
+        string memory json = vm.serializeAddress(k, "assets", assets);
+        string memory path = string.concat("./deployments/chain-", vm.toString(block.chainid), ".json");
+        vm.writeJson(json, path);
+        console2.log("wrote", path);
+    }
+}
