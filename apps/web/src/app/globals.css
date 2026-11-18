@@ -1,0 +1,82 @@
+@import "tailwindcss";
+
+/*
+ * BLACKOUT design tokens — brief §16.
+ * 60% dark indigo environment · 30% celadon (mostly deep/muted surfaces) · 10% ultraviolet signal.
+ */
+@theme {
+  --color-ink-950: #0b0a1a; /* base environment */
+  --color-ink-900: #111025; /* elevation 1 */
+  --color-ink-850: #15142b; /* elevation 2 */
+  --color-ink-800: #1c1b36;
+
+  --color-celadon: #a7d7c5;
+  --color-celadon-900: #0f2b26;
+  --color-celadon-800: #173a33;
+  --color-celadon-700: #214a42;
+
+  --color-signal: #8b5cf6;
+  --color-signal-deep: #6847f5;
+
+  --color-fg: #f3f4f6;
+  --color-fg-2: #9098a8;
+  --color-fg-3: #687181;
+
+  --color-warn: #e8b86b;
+  --color-danger: #e07a7a;
+
+  --color-line: rgb(167 215 197 / 0.12);
+  --color-line-strong: rgb(167 215 197 / 0.22);
+
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, "SFMono-Regular", monospace;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body {
+  background: var(--color-ink-950);
+  color: var(--color-fg);
+}
+
+body {
+  font-family: var(--font-sans);
+  font-feature-settings: "ss01", "tnum";
+}
+
+::selection {
+  background: rgb(139 92 246 / 0.35);
+}
+
+/* Redacted field: a real visual primitive, not decoration. */
+.redacted {
+  background: repeating-linear-gradient(
+    90deg,
+    rgb(167 215 197 / 0.22) 0 6px,
+    rgb(167 215 197 / 0.12) 6px 8px
+  );
+  color: transparent;
+  border-radius: 2px;
+  user-select: none;
+}
+
+.grid-bg {
+  background-image:
+    linear-gradient(var(--color-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--color-line) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse at 50% 30%, black 20%, transparent 70%);
+}
+
+@keyframes pulse-signal {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+.pulse-signal { animation: pulse-signal 2.4s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

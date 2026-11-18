@@ -1,0 +1,67 @@
+# ── dependencies ───────────────────────────────
+node_modules/
+.pnp
+.pnp.*
+.pnpm-store/
+
+# ── build output / caches ──────────────────────
+.next/
+out/
+build/
+dist/
+.turbo/
+.vercel/
+*.tsbuildinfo
+next-env.d.ts
+
+# ── tests / coverage ───────────────────────────
+coverage/
+lcov.info
+*.lcov
+.vitest/
+
+# ── secrets (NEVER commit) ─────────────────────
+.env
+.env.*
+!.env.example
+.secrets/
+*.pem
+*.key
+keystore/
+*.keystore
+
+# ── local databases (SQLite dev) ───────────────
+*.db
+*.db-journal
+*.sqlite
+*.sqlite-journal
+
+# ── logs ───────────────────────────────────────
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# ── OS / editor ────────────────────────────────
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+*.swp
+
+# ── foundry ────────────────────────────────────
+contracts/out/
+contracts/cache/
+contracts/dependencies/
+# local anvil + simulation artifacts (real testnet/mainnet broadcasts ARE committed as proof)
+contracts/broadcast/*/31337/
+contracts/broadcast/**/dry-run/
+contracts/deployments/chain-31337.json
+
+# ── noir / zk ──────────────────────────────────
+circuits/**/target/
+circuits/**/proofs/
+*.vk.tmp

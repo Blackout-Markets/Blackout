@@ -1,0 +1,14 @@
+import type { NextConfig } from "next";
+
+const nextConfig: NextConfig = {
+  // Workspace packages ship TypeScript source (no build step).
+  transpilePackages: ["@blackout/chains", "@blackout/schemas", "@blackout/market-data"],
+  // Tailwind v4 via its Turbopack loader (per @tailwindcss/turbopack README; no postcss config).
+  turbopack: {
+    rules: {
+      "*.css": { loaders: ["@tailwindcss/turbopack"], as: "*.css" },
+    },
+  },
+};
+
+export default nextConfig;
