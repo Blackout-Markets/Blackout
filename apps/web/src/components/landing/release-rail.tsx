@@ -17,24 +17,37 @@ export function ReleaseRail() {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let raf = 0;
-    const onScroll = () => {
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => {
-        const r = el.getBoundingClientRect();
-        const vh = window.innerHeight;
-        // 0 when the list top hits 80% of the viewport, 1 when its bottom hits 55%
-        const p = (vh * 0.8 - r.top) / (r.height + vh * 0.25);
-        setProgress(Math.max(0, Math.min(1, p)));
-      });
+    let shown = 0;
+    let last = performance.now();
+    const target = () => {
+      const r = el.getBoundingClientRect();
+      const vh = window.innerHeight;
+      // 0 when the list top hits 80% of the viewport, 1 when its bottom hits 55%
+      return Math.max(0, Math.min(1, (vh * 0.8 - r.top) / (r.height + vh * 0.25)));
     };
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll);
+    // Ease toward the scroll position every frame so the rail glides, not jumps.
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const goal = target();
+      shown = reduce ? goal : shown + (goal - shown) * (1 - Math.exp(-6 * dt));
+      if (Math.abs(goal - shown) < 0.0005) shown = goal;
+      setProgress((p) => (Math.abs(p - shown) < 0.0005 ? p : shown));
+      raf = requestAnimationFrame(tick);
+    };
+    const io = new IntersectionObserver(([e]) => {
+      cancelAnimationFrame(raf);
+      if (e.isIntersecting) {
+        last = performance.now();
+        raf = requestAnimationFrame(tick);
+      }
+    });
+    io.observe(el);
     return () => {
       cancelAnimationFrame(raf);
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
+      io.disconnect();
     };
   }, []);
 
@@ -60,7 +73,7 @@ export function ReleaseRail() {
             <span
               aria-hidden
               className={
-                "absolute left-[-34px] top-1/2 size-[9px] -translate-y-1/2 border transition-colors duration-300 " +
+                "absolute left-[-34px] top-1/2 size-[9px] -translate-y-1/2 border transition-[background-color,border-color,transform] duration-500 " +
                 (reached ? (r.live ? "border-celadon bg-celadon" : "border-paper bg-paper") : "border-line-strong bg-ink-950")
               }
             />

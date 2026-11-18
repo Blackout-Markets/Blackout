@@ -135,6 +135,20 @@ body {
 }
 .pulse-signal { animation: pulse-signal 2.4s ease-in-out infinite; }
 
+/* split-flap: a value turns over on its X axis when the viewer changes */
+@keyframes flip-in {
+  0% { transform: perspective(420px) rotateX(-92deg); opacity: 0; }
+  60% { opacity: 1; }
+  100% { transform: perspective(420px) rotateX(0deg); opacity: 1; }
+}
+.flip-in {
+  display: inline-block;
+  transform-origin: 50% 50% -6px;
+  animation: flip-in 640ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  backface-visibility: hidden;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .pulse-signal { animation: none; }
+  .flip-in { animation: none; }
 }

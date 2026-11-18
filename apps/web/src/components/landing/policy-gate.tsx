@@ -1,13 +1,16 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import { prefersReducedMotion, useVisible } from "./use-in-view";
+import { RoundedBox } from "@react-three/drei";
+import { useFrame, useThree } from "@react-three/fiber";
+import { useEffect, useMemo, useRef } from "react";
+import * as THREE from "three";
+import { C, Stage, Studio, paint, ss, useReducedMotion } from "./three-kit";
 
 /**
- * Policy-bound execution, drawn. Orders leave the agent and meet the session
- * policy the owner signed. Orders inside it pass and settle; the rest stop at
- * the gate with the reason the contract would give. Illustration of the rule,
- * not live data.
+ * Policy-bound execution, in 3D. Order chips leave the agent on three rails
+ * and meet a glass gate: the session policy the owner signed. Orders inside it
+ * pass through and turn celadon; the rest hit the gate, show the reason the
+ * contract would give, and fall off the rail. Illustration, not live data.
  */
 type Order = { sym: string; qty: number; why?: string };
 const QUEUE: Order[] = [
@@ -20,175 +23,300 @@ const QUEUE: Order[] = [
   { sym: "NVDA", qty: 20, why: "session expired" },
 ];
 
-const PAPER = "#ecebe5";
-const FG2 = "#a4a49d";
-const FG3 = "#6c6c67";
-const CEL = "#a7d7c5";
-const LINE = "rgba(236,235,229,0.12)";
-const BG = "#0c0d10";
+const EVERY = 1.35; // s between orders
+const LIFE = 4.6; // s per order
+const CYCLE = EVERY * QUEUE.length;
 
-type Live = { o: Order; born: number; lane: number };
+function chipTex(label: string, tone: "open" | "pass" | "blocked") {
+  return paint(384, 128, (g, mono) => {
+    g.fillStyle =
+      tone === "pass" ? C.cel : tone === "blocked" ? "#202228" : C.paper;
+    g.fillRect(0, 0, 384, 128);
+    g.font = `500 52px ${mono}`;
+    g.fillStyle = tone === "blocked" ? C.fg3 : C.ink;
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText(label, 192, 66);
+    if (tone === "blocked") {
+      g.strokeStyle = C.paper;
+      g.lineWidth = 5;
+      g.beginPath();
+      g.moveTo(30, 64);
+      g.lineTo(354, 64);
+      g.stroke();
+    }
+  });
+}
 
-export function PolicyGate() {
-  const [wrapRef, visible] = useVisible<HTMLDivElement>();
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+function labelTex(text: string, color: string, w = 768) {
+  return paint(w, 96, (g, mono) => {
+    g.clearRect(0, 0, w, 96);
+    g.font = `500 40px ${mono}`;
+    g.fillStyle = color;
+    g.textBaseline = "middle";
+    g.fillText(text, 8, 50);
+  });
+}
 
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas || !visible) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    const mono = getComputedStyle(canvas).fontFamily;
-    const slow = prefersReducedMotion();
-    const SPEED = slow ? 0.35 : 1; // fraction of normal pace
-    const TRAVEL = 4200 / SPEED; // ms for one order's life
-    const EVERY = 1250 / SPEED;
+function Chip({
+  o,
+  i,
+  gateX,
+  startX,
+  endX,
+  laneY,
+  reduce,
+}: {
+  o: Order;
+  i: number;
+  gateX: number;
+  startX: number;
+  endX: number;
+  laneY: number;
+  reduce: boolean;
+}) {
+  const label = `${o.sym} ${o.qty}`;
+  const tex = useMemo(
+    () => ({
+      open: chipTex(label, "open"),
+      end: chipTex(label, o.why ? "blocked" : "pass"),
+      note: o.why
+        ? labelTex(`reverted: ${o.why}`, C.paper)
+        : labelTex("within policy", C.cel, 512),
+    }),
+    [label, o.why],
+  );
+  useEffect(() => () => Object.values(tex).forEach((t) => t.dispose()), [tex]);
+  const g = useRef<THREE.Group>(null);
+  const face = useRef<THREE.MeshBasicMaterial>(null);
+  const note = useRef<THREE.Mesh>(null);
+  const noteMat = useRef<THREE.MeshBasicMaterial>(null);
+  const time = useRef(0);
+  const W = 1.25;
+  const NW = o.why ? 3.2 : 2.0;
 
-    let w = 0;
-    let h = 0;
-    const resize = () => {
-      const r = canvas.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      w = r.width;
-      h = r.height;
-      canvas.width = Math.round(w * dpr);
-      canvas.height = Math.round(h * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    };
-    resize();
-    const ro = new ResizeObserver(resize);
-    ro.observe(canvas);
-
-    const live: Live[] = [];
-    let next = 0;
-    let idx = 0;
-    let raf = 0;
-    const t0 = performance.now();
-
-    const ease = (x: number) => (x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2);
-
-    const frame = (now: number) => {
-      const t = now - t0;
-      if (t >= next) {
-        live.push({ o: QUEUE[idx % QUEUE.length], born: t, lane: idx % 3 });
-        idx++;
-        next = t + EVERY;
-      }
-      while (live.length && t - live[0].born > TRAVEL) live.shift();
-
-      ctx.clearRect(0, 0, w, h);
-      const gx = w * 0.56; // gate x
-      const left = 28;
-      const right = w - 28;
-      const lanes = [h * 0.36, h * 0.52, h * 0.68];
-
-      // rails
-      ctx.strokeStyle = LINE;
-      ctx.lineWidth = 1;
-      for (const y of lanes) {
-        ctx.beginPath();
-        ctx.moveTo(left + 70, y);
-        ctx.lineTo(right - 90, y);
-        ctx.stroke();
-      }
-
-      // agent + settlement labels
-      ctx.font = `11px ${mono}`;
-      ctx.fillStyle = FG3;
-      ctx.textBaseline = "middle";
-      ctx.fillText("AGENT", left, lanes[1]);
-      ctx.textAlign = "right";
-      ctx.fillText("SETTLED", right, lanes[1]);
-      ctx.textAlign = "left";
-
-      // the gate: the signed session policy
-      const gy0 = h * 0.2;
-      const gy1 = h * 0.84;
-      ctx.fillStyle = BG;
-      ctx.fillRect(gx - 7, gy0, 14, gy1 - gy0);
-      ctx.strokeStyle = PAPER;
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(gx - 7, gy0);
-      ctx.lineTo(gx - 7, gy1);
-      ctx.moveTo(gx + 7, gy0);
-      ctx.lineTo(gx + 7, gy1);
-      ctx.stroke();
-      ctx.fillStyle = FG2;
-      ctx.font = `11px ${mono}`;
-      ctx.textAlign = "center";
-      ctx.fillText("SESSION POLICY", gx, gy0 - 34);
-      ctx.fillStyle = FG3;
-      ctx.fillText("NVDA AAPL SPY · cap 50 · 1 session", gx, gy0 - 16);
-      ctx.textAlign = "left";
-
-      // orders
-      for (const L of live) {
-        const p = (t - L.born) / TRAVEL; // 0..1
-        const y = lanes[L.lane];
-        const startX = left + 80;
-        const label = `${L.o.sym} ${L.o.qty}`;
-        ctx.font = `12px ${mono}`;
-        const tw = ctx.measureText(label).width + 16;
-        const stopX = gx - 10 - tw;
-        const endX = right - 96 - tw;
-        let x: number;
-        let alpha = 1;
-        let passed = false;
-        if (!L.o.why) {
-          x = startX + (endX - startX) * ease(Math.min(1, p / 0.8));
-          passed = x + tw > gx;
-          if (p > 0.85) alpha = 1 - (p - 0.85) / 0.15;
-        } else {
-          x = startX + (stopX - startX) * ease(Math.min(1, p / 0.42));
-          if (p > 0.8) alpha = 1 - (p - 0.8) / 0.2;
-        }
-        ctx.globalAlpha = Math.max(0, alpha);
-
-        const blocked = L.o.why && p > 0.42;
-        // chip
-        ctx.fillStyle = passed ? CEL : blocked ? "#202228" : PAPER;
-        ctx.fillRect(x, y - 12, tw, 24);
-        ctx.fillStyle = passed || !blocked ? "#08090b" : FG3;
-        ctx.fillText(label, x + 8, y + 1);
-
-        if (blocked) {
-          // strike + the contract's reason
-          ctx.strokeStyle = PAPER;
-          ctx.lineWidth = 1.5;
-          ctx.beginPath();
-          ctx.moveTo(x + 6, y);
-          ctx.lineTo(x + tw - 6, y);
-          ctx.stroke();
-          ctx.fillStyle = PAPER;
-          ctx.font = `11px ${mono}`;
-          ctx.fillText(`reverted: ${L.o.why}`, gx + 18, y + 1);
-        }
-        if (passed && p < 0.82) {
-          ctx.fillStyle = CEL;
-          ctx.font = `11px ${mono}`;
-          ctx.fillText("within policy", gx + 18, y - 22 < gy0 ? y + 24 : y - 22);
-        }
-        ctx.globalAlpha = 1;
-      }
-
-      raf = requestAnimationFrame(frame);
-    };
-    raf = requestAnimationFrame(frame);
-    return () => {
-      cancelAnimationFrame(raf);
-      ro.disconnect();
-    };
-  }, [visible]);
+  useFrame((_, dt) => {
+    time.current = reduce ? 2.9 : time.current + Math.min(dt, 1 / 30);
+    const local = (((time.current - i * EVERY) % CYCLE) + CYCLE) % CYCLE;
+    const grp = g.current;
+    if (!grp) return;
+    const alive = local < LIFE;
+    grp.visible = alive;
+    if (!alive) return;
+    const a = local / LIFE; // 0..1
+    const fadeIn = ss(0, 0.08, a);
+    let x: number;
+    let y = laneY;
+    let rz = 0;
+    let rx = 0;
+    let fade = fadeIn;
+    let switched = false;
+    let noteOn = 0;
+    if (!o.why) {
+      x = startX + (endX - startX) * ss(0, 0.82, a);
+      switched = x > gateX;
+      fade *= 1 - ss(0.84, 1, a);
+      noteOn = ss(0.42, 0.5, a) * (1 - ss(0.7, 0.8, a));
+    } else {
+      const stop = gateX - W / 2 - 0.08;
+      const hit = ss(0, 0.4, a);
+      // overshoot a hair into the gate, then settle back: reads as a bump
+      x =
+        startX +
+        (stop - startX) * hit +
+        Math.sin(ss(0.36, 0.5, a) * Math.PI) * 0.06;
+      switched = a > 0.42;
+      const fall = ss(0.66, 1, a);
+      y = laneY - fall * fall * 2.4;
+      rz = -fall * 0.9;
+      rx = fall * 0.6;
+      fade *= 1 - ss(0.8, 1, a);
+      noteOn = ss(0.42, 0.5, a) * (1 - ss(0.72, 0.84, a));
+    }
+    grp.position.set(x, y, 0);
+    grp.rotation.set(rx, 0, rz);
+    grp.scale.setScalar(Math.max(0.001, fade));
+    if (face.current) face.current.map = switched ? tex.end : tex.open;
+    if (note.current && noteMat.current) {
+      note.current.visible = noteOn > 0.01;
+      noteMat.current.opacity = noteOn;
+      note.current.position.set(
+        gateX - x + 0.25 + NW / 2,
+        o.why ? 0.42 : 0.42,
+        0.08,
+      );
+    }
+  });
 
   return (
-    <div ref={wrapRef} className="relative overflow-hidden rounded-[14px] border border-line bg-ink-925">
-      <canvas ref={canvasRef} className="block h-[380px] w-full font-mono" aria-hidden />
+    <group ref={g}>
+      <RoundedBox args={[W, 0.42, 0.14]} radius={0.03} smoothness={3}>
+        <meshPhysicalMaterial
+          color="#1a1b20"
+          metalness={0.5}
+          roughness={0.35}
+          clearcoat={1}
+        />
+      </RoundedBox>
+      <mesh position={[0, 0, 0.072]}>
+        <planeGeometry args={[W * 0.96, 0.4]} />
+        <meshBasicMaterial ref={face} map={tex.open} toneMapped={false} />
+      </mesh>
+      <mesh ref={note} position={[0, 0, 0.06]}>
+        <planeGeometry args={[NW, NW / 8]} />
+        <meshBasicMaterial
+          ref={noteMat}
+          map={tex.note}
+          transparent
+          depthWrite={false}
+          toneMapped={false}
+        />
+      </mesh>
+    </group>
+  );
+}
+
+function Gate({ x, h }: { x: number; h: number }) {
+  const title = useMemo(() => labelTex("SESSION POLICY", C.fg2, 512), []);
+  const rule = useMemo(
+    () => labelTex("NVDA AAPL SPY · cap 50 · 1 session", C.fg3, 1024),
+    [],
+  );
+  useEffect(
+    () => () => {
+      title.dispose();
+      rule.dispose();
+    },
+    [title, rule],
+  );
+  return (
+    <group position={[x, 0, 0]}>
+      <group rotation={[0, 0.55, 0]}>
+        <RoundedBox args={[0.16, h, 1.4]} radius={0.03} smoothness={3}>
+          <meshPhysicalMaterial
+            color="#0b0c0e"
+            metalness={0.2}
+            roughness={0.05}
+            transmission={0.6}
+            thickness={0.4}
+            clearcoat={1}
+            transparent
+            opacity={0.7}
+          />
+        </RoundedBox>
+        {[-1, 1].map((s) => (
+          <mesh key={s} position={[s * 0.075, 0, 0.66]}>
+            <boxGeometry args={[0.012, h, 0.012]} />
+            <meshBasicMaterial color={C.paper} toneMapped={false} />
+          </mesh>
+        ))}
+      </group>
+      <mesh position={[0.15 + 1.1, h / 2 + 0.55, 0]}>
+        <planeGeometry args={[2.2, 0.41]} />
+        <meshBasicMaterial map={title} transparent toneMapped={false} />
+      </mesh>
+      <mesh position={[0.15 + 2.1, h / 2 + 0.2, 0]}>
+        <planeGeometry args={[4.2, 0.39]} />
+        <meshBasicMaterial map={rule} transparent toneMapped={false} />
+      </mesh>
+    </group>
+  );
+}
+
+function Rails({ reduce }: { reduce: boolean }) {
+  const W = useThree((s) => s.viewport.width);
+  const gateX = W * 0.06;
+  const startX = -W / 2 + 2.2;
+  const endX = W / 2 - 2.4;
+  const lanes = [0.9, 0, -0.9];
+  const agent = useMemo(() => labelTex("AGENT", C.fg3, 256), []);
+  const settled = useMemo(() => labelTex("SETTLED", C.fg3, 256), []);
+  useEffect(
+    () => () => {
+      agent.dispose();
+      settled.dispose();
+    },
+    [agent, settled],
+  );
+  const root = useRef<THREE.Group>(null);
+  useFrame((state) => {
+    if (root.current) {
+      root.current.rotation.x = THREE.MathUtils.damp(
+        root.current.rotation.x,
+        -0.3 + state.pointer.y * 0.05,
+        3,
+        1 / 60,
+      );
+      root.current.rotation.y = THREE.MathUtils.damp(
+        root.current.rotation.y,
+        state.pointer.x * 0.08,
+        3,
+        1 / 60,
+      );
+    }
+  });
+
+  return (
+    <>
+      <ambientLight intensity={0.3} />
+      <directionalLight position={[2, 5, 4]} intensity={1.1} />
+      <group ref={root} rotation={[-0.3, 0, 0]}>
+        {lanes.map((y) => (
+          <mesh key={y} position={[(startX + endX) / 2, y - 0.23, -0.02]}>
+            <boxGeometry args={[endX - startX + 1.3, 0.01, 0.3]} />
+            <meshStandardMaterial
+              color="#26282e"
+              metalness={0.6}
+              roughness={0.4}
+            />
+          </mesh>
+        ))}
+        <mesh position={[startX - 1.1, 0, 0]}>
+          <planeGeometry args={[1.2, 0.4]} />
+          <meshBasicMaterial map={agent} transparent toneMapped={false} />
+        </mesh>
+        <mesh position={[endX + 1.5, 0, 0]}>
+          <planeGeometry args={[1.2, 0.4]} />
+          <meshBasicMaterial map={settled} transparent toneMapped={false} />
+        </mesh>
+        <Gate x={gateX} h={2.7} />
+        {QUEUE.map((o, i) => (
+          <Chip
+            key={i}
+            o={o}
+            i={i}
+            gateX={gateX}
+            startX={startX}
+            endX={endX}
+            laneY={lanes[i % 3]}
+            reduce={reduce}
+          />
+        ))}
+      </group>
+      <Studio intensity={0.8} />
+    </>
+  );
+}
+
+export function PolicyGate() {
+  const reduce = useReducedMotion();
+  return (
+    <div className="relative overflow-hidden rounded-[14px] border border-line bg-ink-925">
+      <Stage
+        className="h-[400px] w-full"
+        camera={{ position: [0, 0.2, 10], fov: 30 }}
+      >
+        <Rails reduce={reduce} />
+      </Stage>
       <p className="sr-only">
-        Orders from the agent meet the session policy. Orders for allowed markets under the size cap pass and settle. An
-        order for a market outside the policy, one above the cap, and one after the session expired are reverted.
+        Orders from the agent meet the session policy. Orders for allowed
+        markets under the size cap pass and settle. An order for a market
+        outside the policy, one above the cap, and one after the session expired
+        are reverted.
       </p>
-      <p className="absolute bottom-4 left-6 font-mono text-[11px] text-fg-3">Illustration. Ships in M5.</p>
+      <p className="pointer-events-none absolute bottom-4 left-6 font-mono text-[11px] text-fg-3">
+        Illustration. Ships in M5.
+      </p>
     </div>
   );
 }

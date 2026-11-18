@@ -107,7 +107,7 @@ export function DisclosureLens() {
             return (
               <div key={f.name} className="grid grid-cols-[1fr_auto] items-center border-b border-line py-[14px]">
                 <dt className="text-[14px] text-fg">{f.name}</dt>
-                <dd>
+                <dd key={v} className="flip-in" style={{ animationDelay: `${i * 55}ms` }}>
                   {v === "proof" ? (
                     <span className="font-mono text-[13px] text-celadon">{PROOF_TEXT[f.name]}</span>
                   ) : (

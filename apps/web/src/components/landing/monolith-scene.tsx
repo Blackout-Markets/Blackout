@@ -1,14 +1,15 @@
 "use client";
 
 import { Canvas, useFrame } from "@react-three/fiber";
-import { Environment, Lightformer, OrbitControls, RoundedBox } from "@react-three/drei";
+import { Environment, Lightformer, RoundedBox } from "@react-three/drei";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 
 /**
  * Hero object. Stock Tokens (symbols from the live Robinhood registry snapshot)
  * travel into a black glass monolith and come out sealed: same token, nothing
- * readable. The product in one picture. Drag to turn it.
+ * readable. The product in one picture. It leans toward the pointer and
+ * turns away as you scroll, always eased, never snapped.
  */
 
 const SPAN = 7.2; // travel distance, -SPAN/2 .. +SPAN/2
@@ -102,12 +103,12 @@ function Monolith() {
   return (
     <RoundedBox args={[1.25, 3.3, 1.1]} radius={0.06} smoothness={6}>
       <meshPhysicalMaterial
-        color="#0b0b0d"
-        roughness={0.3}
-        metalness={0.6}
+        color="#0e0f12"
+        roughness={0.18}
+        metalness={0.85}
         clearcoat={1}
-        clearcoatRoughness={0.06}
-        envMapIntensity={3.2}
+        clearcoatRoughness={0.04}
+        envMapIntensity={2.4}
       />
     </RoundedBox>
   );
@@ -115,8 +116,29 @@ function Monolith() {
 
 function Rig({ children }: { children: React.ReactNode }) {
   const g = useRef<THREE.Group>(null);
-  useFrame(({ clock }) => {
-    if (g.current) g.current.rotation.y = -0.42 + Math.sin(clock.elapsedTime * 0.12) * 0.06;
+  const scroll = useRef(0);
+  useEffect(() => {
+    const read = () => {
+      scroll.current = Math.min(1, window.scrollY / Math.max(1, window.innerHeight));
+    };
+    read();
+    window.addEventListener("scroll", read, { passive: true });
+    return () => window.removeEventListener("scroll", read);
+  }, []);
+  // Everything eases toward its target (pointer, scroll) instead of snapping.
+  useFrame((state, delta) => {
+    const dt = Math.min(delta, 1 / 20);
+    const grp = g.current;
+    if (!grp) return;
+    const t = state.clock.elapsedTime;
+    const s = scroll.current;
+    const ry = -0.42 + Math.sin(t * 0.12) * 0.06 + state.pointer.x * 0.12 - s * 0.35;
+    const rx = state.pointer.y * -0.05 + s * 0.12;
+    grp.rotation.y = THREE.MathUtils.damp(grp.rotation.y, ry, 2.5, dt);
+    grp.rotation.x = THREE.MathUtils.damp(grp.rotation.x, rx, 2.5, dt);
+    grp.position.y = THREE.MathUtils.damp(grp.position.y, Math.sin(t * 0.5) * 0.05 + s * 0.6, 3, dt);
+    const cam = state.camera;
+    cam.position.z = THREE.MathUtils.damp(cam.position.z, 9.5 - s * 1.6, 2.5, dt);
   });
   return (
     <group position={[1.7, 0.15, 0]}>
@@ -152,10 +174,10 @@ export function MonolithScene({ symbols }: { symbols: string[] }) {
   }));
 
   return (
-    <div ref={wrap} className="absolute inset-0 cursor-grab active:cursor-grabbing">
+    <div ref={wrap} className="absolute inset-0">
       <Canvas
-        frameloop={visible ? "always" : "never"}
-        dpr={[1, 2]}
+        frameloop={visible && !slow ? "always" : "demand"}
+        dpr={[1, 1.75]}
         camera={{ position: [0, 0.5, 9.5], fov: 30 }}
         gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping }}
       >
@@ -175,17 +197,11 @@ export function MonolithScene({ symbols }: { symbols: string[] }) {
           <Lightformer form="rect" intensity={2.2} position={[5, 1, 2]} rotation-y={-Math.PI / 2} scale={[0.3, 8, 1]} />
           <Lightformer form="rect" intensity={1.4} position={[3, 3, 8]} scale={[5, 2.5, 1]} />
           <Lightformer form="rect" intensity={0.8} position={[-2, -1, 8]} scale={[0.2, 9, 1]} />
+          {/* broad soft wash in front: gives the faces a slow gradient sheen as they turn */}
+          <Lightformer form="rect" intensity={0.35} position={[-4, 0, 9]} scale={[9, 12, 1]} />
+          <Lightformer form="rect" intensity={1.2} position={[-7, 2, 5]} scale={[0.6, 10, 1]} />
           <Lightformer form="rect" intensity={0.6} color="#a7d7c5" position={[0, -3, 2]} scale={[6, 0.3, 1]} />
         </Environment>
-        <OrbitControls
-          enableZoom={false}
-          enablePan={false}
-          minPolarAngle={Math.PI / 2 - 0.35}
-          maxPolarAngle={Math.PI / 2 + 0.2}
-          minAzimuthAngle={-0.7}
-          maxAzimuthAngle={0.7}
-          rotateSpeed={0.5}
-        />
       </Canvas>
     </div>
   );
