@@ -1,125 +1,173 @@
 import Link from "next/link";
-import { findBySymbol } from "@blackout/market-data";
-import { SiteHeader } from "@/components/site-header";
-import { PrivacyBadge } from "@/components/privacy-badge";
+import { SiteHeader, Wordmark } from "@/components/site-header";
+import { MonolithScene } from "@/components/landing/monolith-scene";
+import { RedactedThesis } from "@/components/landing/redacted-thesis";
+import { HowItGoesDark } from "@/components/landing/how-it-goes-dark";
 import { MARKETS } from "@/lib/markets";
+import { ProtocolStrip } from "@/components/landing/protocol-strip";
+import { DisclosureLens } from "@/components/landing/disclosure-lens";
+import { PolicyGate } from "@/components/landing/policy-gate";
+import { ReleaseRail } from "@/components/landing/release-rail";
+import { ClosingLine } from "@/components/landing/closing-line";
 
-const FLOW = [
-  ["01", "Shielded Intent", "Size and limit committed, not published."],
-  ["02", "Private RFQ", "Quotes encrypted to the RFQ owner; relay sees ciphertext."],
-  ["03", "Policy check", "Agent session scoped by market, limits, expiry."],
-  ["04", "Proof gate", "Funding / authorization verified onchain."],
-  ["05", "Settlement", "Atomic, non-custodial escrow on Robinhood Chain."],
-  ["06", "Proof receipt", "Verifiable record without exposing private terms."],
+/* Symbols shown on the hero tokens: only ones present in the registry snapshot. */
+const PREFERRED = ["NVDA", "AAPL", "TSLA", "SPY", "QQQ", "MSFT", "AMZN", "META", "GOOGL", "AMD", "NFLX", "PLTR"];
+const REGISTRY = new Set(MARKETS.map((m) => m.symbol.toUpperCase()));
+const HERO_SYMBOLS = PREFERRED.filter((s) => REGISTRY.has(s)).slice(0, 9);
+
+const SURFACES = [
+  ["MCP server", "Any MCP client (Claude, Cursor, custom) gets tools to quote, commit and settle under a session policy."],
+  ["TypeScript SDK", "Typed calls for intents, RFQ, settlement and receipt disclosure. Built on viem."],
+  ["REST API", "The same flows over HTTP for agents that are not written in TypeScript."],
 ] as const;
 
-const FEATURED = ["NVDA", "AAPL", "MSFT", "TSLA", "META", "AMZN", "GOOGL", "SPY", "QQQ"];
-
-export default function Landing() {
-  const featured = FEATURED.map((s) => findBySymbol(MARKETS, 4663, s)).filter((m) => m !== undefined);
-
+export default function Home() {
   return (
     <>
       <SiteHeader />
       <main className="flex-1">
-        <section className="relative overflow-hidden border-b border-line">
-          <div aria-hidden className="grid-bg absolute inset-0" />
-          <div className="relative mx-auto grid max-w-7xl gap-14 px-6 py-24 lg:grid-cols-[1.15fr_1fr] lg:py-32">
-            <div>
-              <p className="font-mono text-xs uppercase tracking-[0.25em] text-celadon/80">Robinhood Chain · Testnet 46630</p>
-              <h1 className="mt-6 text-5xl font-semibold leading-[1.02] tracking-tight md:text-7xl">
-                Private, Proof-Native Settlement for Autonomous Markets
-              </h1>
-              <p className="mt-6 max-w-xl text-lg text-fg-2">
-                Shielded settlement for AI agents, programmable agreements, and tokenized stocks.
-              </p>
-              <div className="mt-10 flex flex-wrap gap-3">
-                <Link href="/markets" className="h-11 rounded-md bg-signal px-6 font-mono text-sm leading-[2.75rem] text-white hover:bg-signal-deep">
-                  Launch App
-                </Link>
-                <Link href="/status" className="h-11 rounded-md border border-line-strong px-6 font-mono text-sm leading-[2.75rem] text-fg hover:bg-ink-900">
-                  System Status
-                </Link>
-                <Link href="/developers" className="h-11 px-2 font-mono text-sm leading-[2.75rem] text-fg-2 hover:text-fg">
-                  Connect Agent →
-                </Link>
-              </div>
-            </div>
+        {/* ── Hero ─────────────────────────────────────── */}
+        <section className="px-3 pt-3 lg:px-4 lg:pt-4">
+          <div className="panel relative h-[calc(100svh-5.5rem)] min-h-[640px] overflow-hidden">
+            <MonolithScene symbols={HERO_SYMBOLS} />
 
-            {/* Settlement-state object (static in M0; becomes live state in later milestones) */}
-            <div className="rounded-xl border border-line bg-ink-900/80 p-6 font-mono text-xs backdrop-blur">
-              <div className="flex items-center justify-between text-fg-3">
-                <span>SETTLEMENT · PREVIEW</span>
-                <span className="rounded border border-line px-1.5 py-0.5 text-[10px]">ILLUSTRATIVE</span>
+            <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-6 lg:p-10">
+              <div className="flex items-start justify-between gap-6">
+                <p className="label">Fig. 0 &nbsp; Tokens go in readable. They come out sealed.</p>
+                <p className="label text-right">
+                  Robinhood Chain · testnet 46630
+                </p>
               </div>
-              <dl className="mt-6 space-y-3">
-                {[
-                  ["Agent", <span key="a" className="text-fg">AGENT 07 · policy-bound</span>],
-                  ["Market", <span key="m" className="text-fg">NVDA / USDG</span>],
-                  ["Side", <span key="s" className="text-fg">BUY</span>],
-                  ["Size", <span key="z" className="redacted inline-block w-28">0000000</span>],
-                  ["Limit", <span key="l" className="redacted inline-block w-20">00000</span>],
-                  ["Funding proof", <span key="f" className="text-fg-3">awaiting verifier · M4</span>],
-                  ["State", <span key="t" className="text-signal">PENDING</span>],
-                ].map(([k, v]) => (
-                  <div key={k as string} className="flex items-center justify-between border-b border-line pb-3 last:border-0">
-                    <dt className="text-fg-3">{k}</dt>
-                    <dd>{v}</dd>
-                  </div>
-                ))}
-              </dl>
+
+              <div className="grid items-end gap-10 lg:grid-cols-[1fr_auto]">
+                <div>
+                  <h1 className="display text-[clamp(3.6rem,8.4vw,8.6rem)]">
+                    Settlement,
+                    <br />
+                    <em className="text-fg-2">blacked out.</em>
+                  </h1>
+                  <p className="mt-7 max-w-[34rem] text-[16px] leading-relaxed text-fg-2">
+                    Private settlement for AI agents trading Robinhood Stock Tokens. The chain checks proofs. It never
+                    reads your size, your price or your strategy.
+                  </p>
+                </div>
+                <div className="pointer-events-auto flex items-center gap-3">
+                  <Link href="/markets" className="btn-signal">
+                    Open the app
+                  </Link>
+                  <Link href="/developers" className="btn-ghost">
+                    Build an agent
+                  </Link>
+                </div>
+              </div>
             </div>
           </div>
         </section>
 
-        <section className="mx-auto max-w-7xl px-6 py-20">
-          <h2 className="text-3xl font-semibold tracking-tight md:text-4xl">Intent → proof → settlement</h2>
-          <ol className="mt-10 grid gap-px overflow-hidden rounded-lg border border-line bg-line md:grid-cols-3">
-            {FLOW.map(([n, t, d]) => (
-              <li key={n} className="bg-ink-950 p-6">
-                <p className="font-mono text-xs text-celadon">{n}</p>
-                <p className="mt-3 font-medium">{t}</p>
-                <p className="mt-2 text-sm text-fg-2">{d}</p>
-              </li>
-            ))}
-          </ol>
+        {/* ── The product in one line ─────────────────── */}
+        <section className="mx-auto mt-3 max-w-[1440px] px-3 lg:mt-4 lg:px-4">
+          <ProtocolStrip />
         </section>
 
-        <section className="border-y border-line bg-ink-900/40">
-          <div className="mx-auto max-w-7xl px-6 py-20">
-            <div className="flex flex-wrap items-end justify-between gap-4">
-              <h2 className="text-3xl font-semibold tracking-tight md:text-4xl">Tokenized markets</h2>
-              <Link href="/markets" className="font-mono text-xs text-celadon hover:underline">
-                All {MARKETS.length} canonical Stock Tokens →
+        <div className="mx-auto max-w-[1440px] px-6 lg:px-10">
+          {/* ── Thesis ──────────────────────────────────── */}
+          <section className="grid gap-10 py-32 lg:grid-cols-[220px_1fr] lg:py-44">
+            <p className="label pt-4">The idea</p>
+            <RedactedThesis />
+          </section>
+
+          {/* ── Disclosure matrix ───────────────────────── */}
+          <section className="grid gap-10 border-t border-line py-24 lg:grid-cols-[220px_1fr]">
+            <p className="label pt-2">Who sees what</p>
+            <div>
+              <h2 className="display max-w-[16ch] text-[clamp(2.4rem,4.4vw,4rem)]">
+                Escrow made settlement trustless. It also made it public.
+              </h2>
+              <p className="mt-6 max-w-[40rem] text-[15px] leading-relaxed text-fg-2">
+                An onchain escrow shows every term to everyone, including the bots trading against you. BLACKOUT keeps the
+                atomic settlement and gives each party exactly what it needs to read, and nothing else.
+              </p>
+
+              <DisclosureLens />
+            </div>
+          </section>
+
+          {/* ── Mechanism ───────────────────────────────── */}
+          <section className="grid gap-10 border-t border-line pt-24 lg:grid-cols-[220px_1fr]">
+            <p className="label pt-2">How a trade goes dark</p>
+            <h2 className="display max-w-[18ch] text-[clamp(2.4rem,4.4vw,4rem)]">Three steps. Only one of them is public.</h2>
+          </section>
+          <section className="mt-16 lg:ml-[260px]">
+            <HowItGoesDark />
+          </section>
+
+          {/* ── Agents ──────────────────────────────────── */}
+          <section className="grid gap-10 py-28 lg:grid-cols-[220px_1fr]">
+            <p className="label pt-2">For agents</p>
+            <div className="grid gap-14 xl:grid-cols-[1fr_1.1fr]">
+              <div>
+                <h2 className="display max-w-[14ch] text-[clamp(2.4rem,4.4vw,4rem)]">
+                  Your agent trades. Its policy holds the keys.
+                </h2>
+                <p className="mt-6 max-w-[30rem] text-[15px] leading-relaxed text-fg-2">
+                  Each agent runs inside a session you sign once: which markets, how much, until when. The contract
+                  refuses anything outside it, no matter what the model decides.
+                </p>
+              </div>
+              <ul className="self-end border-t border-line-strong">
+                {SURFACES.map(([name, body]) => (
+                  <li key={name} className="grid grid-cols-[150px_1fr_auto] gap-6 border-b border-line py-6">
+                    <span className="text-[15px] text-fg">{name}</span>
+                    <span className="text-[14px] leading-relaxed text-fg-2">{body}</span>
+                    <span className="label whitespace-nowrap">M5</span>
+                  </li>
+                ))}
+              </ul>
+              <div className="xl:col-span-2">
+                <PolicyGate />
+              </div>
+            </div>
+          </section>
+
+          {/* ── Release path ────────────────────────────── */}
+          <section className="grid gap-10 border-t border-line py-24 lg:grid-cols-[220px_1fr]">
+            <p className="label pt-2">Release path</p>
+            <div>
+              <h2 className="display max-w-[20ch] text-[clamp(2.4rem,4.4vw,4rem)]">
+                Testnet first. Mainnet after an audit, not before.
+              </h2>
+              <ReleaseRail />
+            </div>
+          </section>
+
+          {/* ── Close ───────────────────────────────────── */}
+          <section className="grid items-end gap-10 border-t border-line py-24 lg:grid-cols-[220px_1fr_auto]">
+            <p className="label">Start</p>
+            <ClosingLine />
+            <div className="flex gap-3">
+              <Link href="/markets" className="btn-signal">
+                Open the app
+              </Link>
+              <Link href="/status" className="btn-ghost">
+                Network status
               </Link>
             </div>
-            <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-9">
-              {featured.map((m) => (
-                <div key={m.tokenAddress} className="rounded-md border border-line bg-ink-950 p-3">
-                  <p className="font-mono text-sm text-fg">{m.symbol}</p>
-                  <p className="mt-1 truncate text-[11px] text-fg-3">{m.name}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        <section className="mx-auto max-w-7xl px-6 py-20">
-          <h2 className="text-3xl font-semibold tracking-tight md:text-4xl">What is private today</h2>
-          <p className="mt-4 max-w-2xl text-fg-2">
-            Privacy labels only appear once the underlying cryptography is live. Current state:
-          </p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <PrivacyBadge mode="PRIVATE_COORDINATION" />
-            <PrivacyBadge mode="SHIELDED_SETTLEMENT" />
-            <PrivacyBadge mode="BLACKOUT" />
-          </div>
-        </section>
+          </section>
+        </div>
       </main>
-      <footer className="border-t border-line">
-        <div className="mx-auto flex max-w-7xl justify-between px-6 py-6 font-mono text-[11px] text-fg-3">
-          <span>BLACKOUT · testnet build · not audited</span>
-          <span>Stock Token data: Robinhood canonical registry</span>
+
+      <footer className="overflow-hidden border-t border-line">
+        <div className="mx-auto max-w-[1440px] px-6 lg:px-10">
+          <div className="flex flex-wrap items-center justify-between gap-6 py-10 text-[13px] text-fg-2">
+            <div className="flex flex-wrap items-center gap-x-7 gap-y-3">
+              <Wordmark className="mr-4 text-[18px] text-fg" />
+              <Link href="/markets" className="hover:text-fg">Markets</Link>
+              <Link href="/developers" className="hover:text-fg">Developers</Link>
+              <Link href="/proofs" className="hover:text-fg">Proofs</Link>
+              <Link href="/status" className="hover:text-fg">Status</Link>
+            </div>
+            <p className="font-mono text-[11px] text-fg-3">Testnet software. Unaudited. Stock Tokens are not available to US persons.</p>
+          </div>
         </div>
       </footer>
     </>

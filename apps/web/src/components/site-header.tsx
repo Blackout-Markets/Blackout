@@ -4,32 +4,33 @@ import { ConnectWallet } from "./connect-wallet";
 const NAV = [
   ["Markets", "/markets"],
   ["Trade", "/trade"],
-  ["Agreements", "/agreements"],
   ["Agents", "/agents"],
   ["Proofs", "/proofs"],
-  ["Activity", "/activity"],
   ["Developers", "/developers"],
+  ["Status", "/status"],
 ] as const;
 
-export function Wordmark() {
+/** Wordmark: serif caps, a redaction bar struck through OUT. */
+export function Wordmark({ className = "" }: { className?: string }) {
   return (
-    <span className="flex items-center gap-2.5">
-      <span aria-hidden className="grid size-5 place-items-center rounded-[3px] border border-celadon/40 bg-ink-850">
-        <span className="h-[3px] w-3 bg-celadon" />
+    <span className={"inline-flex items-baseline gap-[0.06em] font-display leading-none tracking-[0.04em] " + className}>
+      BLACK
+      <span className="relative">
+        OUT
+        <span aria-hidden className="absolute left-[2%] right-[-4%] top-[0.06em] bottom-[-0.02em] bg-paper" />
       </span>
-      <span className="font-mono text-sm font-semibold tracking-[0.28em] text-fg">BLACKOUT</span>
     </span>
   );
 }
 
 export function SiteHeader() {
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-ink-950/85 backdrop-blur">
-      <div className="mx-auto flex h-14 max-w-7xl items-center gap-8 px-6">
-        <Link href="/" aria-label="BLACKOUT home">
+    <header className="sticky top-0 z-40 border-b border-line bg-ink-950">
+      <div className="mx-auto flex h-16 max-w-[1440px] items-center gap-12 px-6 lg:px-10">
+        <Link href="/" aria-label="BLACKOUT home" className="text-[22px]">
           <Wordmark />
         </Link>
-        <nav className="hidden items-center gap-5 text-[13px] text-fg-2 lg:flex">
+        <nav className="hidden items-center gap-7 text-[13px] text-fg-2 lg:flex">
           {NAV.map(([label, href]) => (
             <Link key={href} href={href} className="hover:text-fg">
               {label}

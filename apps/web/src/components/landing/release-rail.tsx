@@ -1,0 +1,85 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { MILESTONES } from "@/lib/capabilities";
+
+/**
+ * Release path as a rail that fills while you scroll. Each milestone is a
+ * redaction bar that lifts when the rail reaches it, revealing its name; the
+ * mainnet row stays blacked out until there is an audit to point at.
+ */
+const STATUS_TEXT: Record<string, string> = { live: "Done", next: "In build", planned: "Planned" };
+
+export function ReleaseRail() {
+  const ref = useRef<HTMLOListElement>(null);
+  const [progress, setProgress] = useState(0);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let raf = 0;
+    const onScroll = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const r = el.getBoundingClientRect();
+        const vh = window.innerHeight;
+        // 0 when the list top hits 80% of the viewport, 1 when its bottom hits 55%
+        const p = (vh * 0.8 - r.top) / (r.height + vh * 0.25);
+        setProgress(Math.max(0, Math.min(1, p)));
+      });
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, []);
+
+  const rows = [
+    ...MILESTONES.map((m) => ({ id: m.id, name: m.name, status: STATUS_TEXT[m.status], live: m.status === "live", sealed: false })),
+    { id: "4663", name: "Mainnet, behind an external security review and a Safe admin", status: "After audit", live: false, sealed: true },
+  ];
+  const n = rows.length;
+
+  return (
+    <ol ref={ref} className="relative mt-14 border-t border-line-strong pl-10">
+      {/* rail */}
+      <span className="absolute bottom-0 left-[11px] top-0 w-px bg-line" aria-hidden />
+      <span
+        className="absolute left-[11px] top-0 w-px origin-top bg-paper"
+        style={{ height: "100%", transform: `scaleY(${progress})` }}
+        aria-hidden
+      />
+      {rows.map((r, i) => {
+        const reached = progress >= (i + 0.5) / n;
+        return (
+          <li key={r.id} className="relative grid grid-cols-[80px_1fr_auto] items-baseline gap-6 border-b border-line py-5">
+            <span
+              aria-hidden
+              className={
+                "absolute left-[-34px] top-1/2 size-[9px] -translate-y-1/2 border transition-colors duration-300 " +
+                (reached ? (r.live ? "border-celadon bg-celadon" : "border-paper bg-paper") : "border-line-strong bg-ink-950")
+              }
+            />
+            <span className="font-mono text-[13px] text-fg-3">{r.id}</span>
+            <span className="relative justify-self-start text-[15px] text-fg">
+              {r.name}
+              <span
+                aria-hidden
+                className="absolute inset-x-[-4px] inset-y-[2px] origin-right bg-paper"
+                style={{
+                  transform: `scaleX(${r.sealed || !reached ? 1 : 0})`,
+                  transition: "transform 520ms cubic-bezier(.7,0,.2,1)",
+                }}
+              />
+            </span>
+            <span className={"label " + (r.live ? "text-celadon" : "")}>{r.status}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}

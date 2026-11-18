@@ -10,21 +10,25 @@
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
+    "@blackout/chains": "workspace:*",
+    "@blackout/market-data": "workspace:*",
+    "@blackout/schemas": "workspace:*",
+    "@react-three/drei": "^10.7.9",
+    "@react-three/fiber": "^9.8.2",
+    "@tanstack/react-query": "^5.90.0",
     "next": "16.4.6",
     "react": "19.3.0",
     "react-dom": "19.3.0",
-    "@blackout/chains": "workspace:*",
-    "@blackout/schemas": "workspace:*",
-    "@blackout/market-data": "workspace:*",
+    "three": "^0.187.0",
     "viem": "^2.38.0",
-    "wagmi": "^2.18.0",
-    "@tanstack/react-query": "^5.90.0"
+    "wagmi": "^2.18.0"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/three": "^0.187.0",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "tailwindcss": "4.3.3",

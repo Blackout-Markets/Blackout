@@ -35,7 +35,7 @@ export function ConnectWallet() {
   const wallets = connectors.filter((c) => c.id !== "injected" || connectors.length === 1);
 
   if (!mounted) {
-    return <button className="h-9 rounded-md border border-line px-4 font-mono text-xs text-fg-3">CONNECT</button>;
+    return <button className="btn-signal !h-9 !px-4 !text-[13px]">Connect</button>;
   }
 
   if (status === "connected" && address) {
@@ -46,12 +46,12 @@ export function ConnectWallet() {
           <button
             onClick={() => switchChain({ chainId: TARGET_CHAIN.id })}
             disabled={switching}
-            className="h-9 rounded-md border border-warn/40 bg-warn/10 px-3 font-mono text-xs text-warn"
+            className="h-9 rounded-full border border-warn/40 bg-warn/10 px-3 font-mono text-xs text-warn"
           >
             {switching ? "SWITCHING…" : `WRONG NETWORK · SWITCH TO ${TARGET_CHAIN.id}`}
           </button>
         ) : (
-          <span className="flex h-9 items-center gap-2 rounded-md border border-line bg-celadon-900/60 px-3 font-mono text-xs text-celadon">
+          <span className="flex h-9 items-center gap-2 rounded-full border border-line bg-celadon-900/60 px-3 font-mono text-xs text-celadon">
             <span className="size-1.5 rounded-full bg-celadon" />
             {TARGET_CHAIN.id}
           </span>
@@ -59,7 +59,7 @@ export function ConnectWallet() {
         <button
           onClick={() => disconnect()}
           title="Disconnect"
-          className="h-9 rounded-md border border-line px-3 font-mono text-xs text-fg hover:border-line-strong"
+          className="h-9 rounded-full border border-line px-3 font-mono text-xs text-fg hover:border-line-strong"
         >
           {short(address)}
         </button>
@@ -71,12 +71,12 @@ export function ConnectWallet() {
     <div ref={ref} className="relative">
       <button
         onClick={() => setOpen((o) => !o)}
-        className="h-9 rounded-md bg-signal px-4 font-mono text-xs font-medium tracking-wide text-white hover:bg-signal-deep"
+        className="btn-signal !h-9 !px-4 !text-[13px]"
       >
-        {isPending ? "CONNECTING…" : "CONNECT"}
+        {isPending ? "Connecting…" : "Connect"}
       </button>
       {open && (
-        <div className="absolute right-0 z-50 mt-2 w-72 rounded-lg border border-line bg-ink-900 p-2 shadow-2xl shadow-black/60">
+        <div className="absolute right-0 z-50 mt-2 w-72 rounded-2xl border border-line bg-ink-900 p-2 shadow-2xl shadow-black/60">
           <p className="px-2 pb-2 pt-1 font-mono text-[11px] uppercase tracking-wider text-fg-3">Detected wallets</p>
           {wallets.length === 0 && (
             <p className="px-2 py-3 text-sm text-fg-2">No browser wallet detected. Install an EIP-6963 wallet to continue.</p>
