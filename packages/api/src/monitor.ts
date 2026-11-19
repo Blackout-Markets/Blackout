@@ -5,7 +5,7 @@
  */
 import type { Address, PublicClient } from "viem";
 
-import type { WebhookHub } from "./webhooks";
+import type { TimelockWatcher, WebhookHub } from "./webhooks";
 
 export type Severity = "critical" | "warning";
 export type CheckResult = { ok: boolean; detail: string; value?: number | string };
@@ -159,3 +159,31 @@ export const balanceFloorCheck = (chainId: number, client: PublicClient, holder:
     return { ok: bal >= min, detail: `${label} held ${bal}, owed ${min}`, value: (bal - min).toString() };
   },
 });
+
+const TIMELOCK_READ_ABI = [
+  { type: "function", name: "getTimestamp", stateMutability: "view", inputs: [{ name: "id", type: "bytes32" }], outputs: [{ type: "uint256" }] },
+] as const;
+
+/**
+ * governance:<chain> (M7b). Warning while any timelocked change is queued: it fires once when a change is
+ * scheduled and resolves once it is executed or cancelled. Each op is re-read from the timelock
+ * (0 = cancelled, 1 = done), so a missed log cannot leave a stale entry.
+ */
+export function governanceCheck(chainId: number, client: PublicClient, w: TimelockWatcher, now = () => Math.floor(Date.now() / 1000)): Check {
+  return {
+    name: `governance:${chainId}`,
+    severity: "warning",
+    async run() {
+      const live: { target: string; selector: string; readyAt: number }[] = [];
+      for (const op of w.pending()) {
+        const ts = Number(await client.readContract({ address: w.timelock, abi: TIMELOCK_READ_ABI, functionName: "getTimestamp", args: [op.id] }));
+        if (ts > 1) live.push({ target: op.target, selector: op.selector, readyAt: ts });
+      }
+      if (!live.length) return { ok: true, detail: "no queued governance change", value: 0 };
+      live.sort((a, b) => a.readyAt - b.readyAt);
+      const t = now();
+      const list = live.map((o) => `${o.selector} on ${o.target} ${o.readyAt <= t ? "READY" : `in ${o.readyAt - t}s`}`).join("; ");
+      return { ok: false, detail: `${live.length} queued: ${list}`, value: live.length };
+    },
+  };
+}

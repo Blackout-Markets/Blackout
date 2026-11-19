@@ -8,7 +8,7 @@
  */
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { BILATERAL_ESCROW_ABI } from "@blackout/proofs";
-import { getAddress, keccak256, parseAbi, stringToHex, type Abi, type Address, type Hex, type PublicClient } from "viem";
+import { decodeFunctionData, getAddress, keccak256, parseAbi, slice, stringToHex, type Abi, type Address, type Hex, type PublicClient } from "viem";
 
 export const WEBHOOK_EVENTS = [
   "intent.created",
@@ -28,6 +28,9 @@ export const WEBHOOK_EVENTS = [
   "session.executed",
   "shielded.commitment",
   "shielded.nullifier",
+  "governance.scheduled",
+  "governance.executed",
+  "governance.cancelled",
 ] as const;
 export type WebhookEventType = (typeof WEBHOOK_EVENTS)[number] | "webhook.test";
 
@@ -364,3 +367,59 @@ export function watchAgentAccounts(hub: WebhookHub, opts: WatchOpts & { accounts
     },
   });
 }
+
+export const TIMELOCK_EVENTS_ABI = parseAbi([
+  "event CallScheduled(bytes32 indexed id, uint256 indexed index, address target, uint256 value, bytes data, bytes32 predecessor, uint256 delay)",
+  "event CallExecuted(bytes32 indexed id, uint256 indexed index, address target, uint256 value, bytes data)",
+  "event Cancelled(bytes32 indexed id)",
+]);
+export const ADMIN_GATE_ABI = parseAbi(["function execute(address target, bytes data) returns (bytes)"]);
+
+/** What a queued call does: AdminGate.execute(target, data) is unwrapped to the managed contract + selector. */
+export function describeTimelockCall(target: Address, data: Hex) {
+  try {
+    const { args } = decodeFunctionData({ abi: ADMIN_GATE_ABI, data });
+    const inner = args[1];
+    return { via: getAddress(target), target: getAddress(args[0]), selector: inner.length >= 10 ? slice(inner, 0, 4) : "0x", data: inner };
+  } catch {
+    return { via: undefined, target: getAddress(target), selector: data.length >= 10 ? slice(data, 0, 4) : "0x", data };
+  }
+}
+
+export type PendingOp = { id: Hex; target: Address; selector: Hex; delay: number; scheduledBlock: number; txHash: Hex };
+
+/**
+ * TimelockController logs (M7b) -> governance.scheduled / executed / cancelled. Every loosening change on the
+ * BLACKOUT contracts is queued here first, so subscribers see it for the whole delay. `pending()` is the queue
+ * as seen from logs; `governanceCheck` confirms it against the timelock's own state.
+ */
+export function watchTimelock(hub: WebhookHub, opts: WatchOpts & { timelock: Address }) {
+  const pending = new Map<Hex, PendingOp>();
+  const w = watchLogs(hub, {
+    ...opts,
+    kind: "timelock",
+    address: opts.timelock,
+    abi: TIMELOCK_EVENTS_ABI,
+    map: (l, b) => {
+      const base = { timelock: getAddress(opts.timelock), id: l.args.id as Hex, ...b };
+      if (l.eventName === "CallScheduled") {
+        const d = describeTimelockCall(l.args.target as Address, l.args.data as Hex);
+        const delay = Number(l.args.delay);
+        if (!pending.has(base.id)) pending.set(base.id, { id: base.id, target: d.target, selector: d.selector, delay, scheduledBlock: b.blockNumber, txHash: b.txHash });
+        return ["governance.scheduled", { ...base, index: Number(l.args.index), via: d.via, target: d.target, selector: d.selector, data: d.data, value: String(l.args.value), delay }];
+      }
+      if (l.eventName === "CallExecuted") {
+        pending.delete(base.id);
+        const d = describeTimelockCall(l.args.target as Address, l.args.data as Hex);
+        return ["governance.executed", { ...base, index: Number(l.args.index), via: d.via, target: d.target, selector: d.selector }];
+      }
+      if (l.eventName === "Cancelled") {
+        pending.delete(base.id);
+        return ["governance.cancelled", base];
+      }
+      return undefined;
+    },
+  });
+  return { ...w, timelock: opts.timelock, pending: () => [...pending.values()] };
+}
+export type TimelockWatcher = ReturnType<typeof watchTimelock>;

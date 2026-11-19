@@ -96,3 +96,21 @@ A check alerts only after consecutive failures (anti-flap), fires once and resol
 ## Vault and session events (M6d)
 
 Webhook event types added: `shielded.commitment` `{vault, commitment, index}`, `shielded.nullifier` `{vault, nullifier}` (public chain values only; the encrypted note is never forwarded), and `session.granted` `{account, agent, epoch, policyHash, validAfter, validUntil}`, `session.revoked` `{account, agent, epoch}`, `session.executed` `{account, agent, policyHash, target, selector}`. All carry `txHash` and `blockNumber`. The vault watcher starts when `shielded-chain-<id>.json` has `ShieldedVault`; AgentAccounts are watched only from the explicit list `BLACKOUT_WATCH_ACCOUNTS="0x…,0x…"` (a topic-only filter would accept spoofed events from any contract). Each watcher has its own health check `watcher:<chain>:<escrow|vault|agents>`.
+
+## Governance events (M7b)
+
+When `contracts/deployments/governance-chain-<id>.json` exists, the server watches the TimelockController that
+sits in front of AdminGate (docs/OPERATIONS.md "Governance"). It scans from the deploy block, so the queue is
+complete after a restart.
+
+| Event | Data (plus `timelock`, `id`, `txHash`, `blockNumber`) |
+|---|---|
+| `governance.scheduled` | `index`, `via` (AdminGate, if the call goes through it), `target` (managed contract), `selector`, `data`, `value`, `delay` (s) |
+| `governance.executed` | `index`, `via`, `target`, `selector` |
+| `governance.cancelled` | (id only) |
+
+Health check `governance:<chain>` (severity `warning`): it is failing while any change is queued, with detail
+`N queued: <selector> on <target> in <s>s | READY`. That means one alert when a change is scheduled and one
+RESOLVED when it is executed or cancelled. Every op is re-read from `getTimestamp(id)` (0 cancelled, 1 done),
+so a missed log cannot leave a stale entry. A queued change only degrades status (`/api/health` stays 200).
+The watcher's own liveness is `watcher:<chain>:timelock`.

@@ -1,4 +1,4 @@
-import { alertWebhook, codeCheck, createApi, Monitor, rpcCheck, watchAgentAccounts, watchEscrow, watcherCheck, watchVault, webhookCheck, WebhookHub, type Check } from "@blackout/api";
+import { alertWebhook, codeCheck, createApi, governanceCheck, Monitor, rpcCheck, watchAgentAccounts, watchEscrow, watcherCheck, watchTimelock, watchVault, webhookCheck, WebhookHub, type Check } from "@blackout/api";
 import { getAddress, isAddress } from "viem";
 import { DEFAULT_CHAIN, localAnvil, robinhoodTestnet } from "@blackout/chains";
 import { canonicalMarkets } from "@blackout/market-data";
@@ -42,6 +42,12 @@ export const webhookHub = (g.__blackoutHub ??= (() => {
         // AgentAccounts to watch: BLACKOUT_WATCH_ACCOUNTS="0xabc…,0xdef…" (explicit list; topic-only filters are spoofable)
         const accounts = (process.env.BLACKOUT_WATCH_ACCOUNTS ?? "").split(",").map((x) => x.trim()).filter((x) => isAddress(x)).map((x) => getAddress(x));
         if (accounts.length) watchers.push(watchAgentAccounts(hub, { ...from, accounts }));
+        if (c.timelock) {
+          // M7b: queued owner changes (AdminGate behind TimelockController); history from deploy so the queue is complete
+          const tl = watchTimelock(hub, { ...from, fromBlock: c.fromBlock ?? 0n, timelock: c.timelock });
+          watchers.push(tl);
+          checks.push(governanceCheck(chainId, client, tl));
+        }
         for (const w of watchers) {
           w.start();
           checks.push(watcherCheck(w));
