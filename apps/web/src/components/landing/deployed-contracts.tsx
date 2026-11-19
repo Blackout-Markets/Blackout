@@ -40,7 +40,7 @@ export async function DeployedContracts() {
       <div>
         <h2 className="display max-w-[20ch] text-[clamp(2.4rem,4.4vw,4rem)]">Deployed on testnet {id}.</h2>
         <p className="mt-6 max-w-[40rem] text-[15px] leading-relaxed text-fg-2">
-          Every address below links to its source on the Robinhood Chain explorer. Unaudited testnet software.
+          Every address below links to its source on the Robinhood Chain explorer.
         </p>
         <div className="mt-12 grid gap-10 xl:grid-cols-2">
           {groups.map((g) => (
