@@ -4,7 +4,7 @@ import { MILESTONES } from "@/lib/capabilities";
 export function ModulePlaceholder({ title, milestone, summary }: { title: string; milestone: string; summary: string }) {
   const m = MILESTONES.find((x) => x.id === milestone);
   return (
-    <main className="mx-auto w-full max-w-7xl flex-1 px-6 py-16">
+    <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-10 sm:px-6 sm:py-16">
       <p className="font-mono text-xs uppercase tracking-wider text-fg-3">Module · {milestone}</p>
       <h1 className="mt-3 text-4xl font-semibold tracking-tight">{title}</h1>
       <p className="mt-4 max-w-2xl text-fg-2">{summary}</p>

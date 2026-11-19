@@ -69,7 +69,7 @@ export function ReleaseRail() {
       {rows.map((r, i) => {
         const reached = progress >= (i + 0.5) / n;
         return (
-          <li key={r.id} className="relative grid grid-cols-[80px_1fr_auto] items-baseline gap-6 border-b border-line py-5">
+          <li key={r.id} className="relative grid grid-cols-[52px_1fr_auto] items-baseline gap-3 border-b sm:grid-cols-[80px_1fr_auto] sm:gap-6 border-line py-5">
             <span
               aria-hidden
               className={
@@ -89,7 +89,7 @@ export function ReleaseRail() {
                 }}
               />
             </span>
-            <span className={"label " + (r.live ? "text-celadon" : "")}>{r.status}</span>
+            <span className={"label whitespace-nowrap " + (r.live ? "text-celadon" : "")}>{r.status}</span>
           </li>
         );
       })}

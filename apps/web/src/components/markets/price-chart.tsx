@@ -1,24 +1,38 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Candle } from "@/lib/server/quotes";
 
-const W = 960;
-const H = 420;
-const PAD = { l: 8, r: 64, t: 16, b: 28 };
-const VOL_H = 64;
+const PAD = { l: 4, r: 60, t: 12, b: 26 };
+
+/** Chart is drawn at its real pixel width so axis text stays 11px on phones instead of shrinking with a fixed viewBox. */
+function useWidth<T extends Element>(fallback: number) {
+  const ref = useRef<T>(null);
+  const [w, setW] = useState(fallback);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setW(Math.max(260, Math.round(e.contentRect.width))));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, w] as const;
+}
 
 function fmtTime(t: number, intraday: boolean) {
   const d = new Date(t * 1000);
   return intraday
     ? d.toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "America/New_York" })
-    : d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "2-digit", timeZone: "America/New_York" });
+    : d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/New_York" });
 }
 
 export function PriceChart({ candles, currency, intraday }: { candles: Candle[]; currency: string; intraday: boolean }) {
   const [mode, setMode] = useState<"candle" | "line">("candle");
   const [hover, setHover] = useState<number | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
+  const [boxRef, W] = useWidth<HTMLDivElement>(960);
+  const H = W < 640 ? Math.round(W * 0.78) : 420;
+  const VOL_H = W < 640 ? 44 : 64;
 
   const g = useMemo(() => {
     const lo = Math.min(...candles.map((c) => c.l));
@@ -35,7 +49,7 @@ export function PriceChart({ candles, currency, intraday }: { candles: Candle[];
     const vy = (v: number) => H - PAD.b - (v / vmax) * (VOL_H - 8);
     const ticks = Array.from({ length: 5 }, (_, i) => min + ((max - min) * (i + 0.5)) / 5);
     return { step, x, y, vy, ticks, priceH };
-  }, [candles]);
+  }, [candles, W, H, VOL_H]);
 
   const fmt = (p: number) => p.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: p < 1 ? 4 : 2 });
   const first = candles[0];
@@ -46,7 +60,7 @@ export function PriceChart({ candles, currency, intraday }: { candles: Candle[];
   const line = candles.map((c, i) => `${i ? "L" : "M"}${g.x(i).toFixed(1)},${g.y(c.c).toFixed(1)}`).join("");
   const h = hover !== null ? candles[hover] : undefined;
   const bodyW = Math.max(1, Math.min(14, g.step * 0.64));
-  const labelEvery = Math.max(1, Math.ceil(candles.length / 6));
+  const labelEvery = Math.max(1, Math.ceil(candles.length / Math.max(3, Math.floor(W / 120))));
 
   function onMove(e: React.PointerEvent<SVGSVGElement>) {
     const r = svgRef.current?.getBoundingClientRect();
@@ -58,10 +72,10 @@ export function PriceChart({ candles, currency, intraday }: { candles: Candle[];
 
   const shown = h ?? last;
   return (
-    <div>
+    <div ref={boxRef}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-x-5 gap-y-1 font-mono text-[11px] text-fg-3" data-testid="ohlc">
-          <span>{fmtTime(shown.t, intraday)}</span>
+        <div className="grid grid-cols-3 gap-x-4 gap-y-1 font-mono text-[11px] text-fg-3 sm:flex sm:flex-wrap sm:gap-x-5" data-testid="ohlc">
+          <span className="col-span-3 text-fg-2 sm:col-auto sm:text-fg-3">{fmtTime(shown.t, intraday)}</span>
           <span>O <b className="font-normal text-fg-2">{fmt(shown.o)}</b></span>
           <span>H <b className="font-normal text-fg-2">{fmt(shown.h)}</b></span>
           <span>L <b className="font-normal text-fg-2">{fmt(shown.l)}</b></span>
@@ -75,7 +89,7 @@ export function PriceChart({ candles, currency, intraday }: { candles: Candle[];
               type="button"
               onClick={() => setMode(m)}
               aria-pressed={mode === m}
-              className={`rounded px-3 py-1 uppercase ${mode === m ? "bg-ink-800 text-fg" : "text-fg-3 hover:text-fg-2"}`}
+              className={`rounded px-3 py-1 uppercase max-sm:min-h-8 ${mode === m ? "bg-ink-800 text-fg" : "text-fg-3 hover:text-fg-2"}`}
             >
               {m}
             </button>
@@ -101,8 +115,8 @@ export function PriceChart({ candles, currency, intraday }: { candles: Candle[];
         ))}
         {candles.map((c, i) =>
           i % labelEvery === 0 ? (
-            <text key={c.t} x={g.x(i)} y={H - 8} fontSize={10.5} textAnchor="middle" fill="var(--color-fg-3)" fontFamily="var(--font-mono, monospace)">
-              {fmtTime(c.t, intraday).replace(/, \d{2}$/, "")}
+            <text key={c.t} x={Math.max(PAD.l, g.x(i))} y={H - 8} fontSize={10.5} textAnchor={g.x(i) < 28 ? "start" : "middle"} fill="var(--color-fg-3)" fontFamily="var(--font-mono, monospace)">
+              {fmtTime(c.t, intraday).replace(/, \d{4}$/, "")}
             </text>
           ) : null,
         )}

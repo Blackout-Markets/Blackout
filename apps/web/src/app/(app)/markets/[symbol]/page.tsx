@@ -37,7 +37,7 @@ export default async function MarketDetail({ params, searchParams }: PageProps<"
     : [];
 
   return (
-    <main className="mx-auto w-full max-w-7xl flex-1 px-6 py-12">
+    <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 sm:py-12">
       <Link href="/markets" className="font-mono text-xs text-fg-3 hover:text-fg-2">
         ← All markets
       </Link>
@@ -56,7 +56,7 @@ export default async function MarketDetail({ params, searchParams }: PageProps<"
           </div>
         </div>
         {c && (
-          <div className="text-right" data-testid="quote">
+          <div className="sm:text-right" data-testid="quote">
             <p className="font-mono text-3xl text-fg">
               {fmt(c.price)} <span className="text-sm text-fg-3">{c.currency}</span>
             </p>
@@ -71,14 +71,14 @@ export default async function MarketDetail({ params, searchParams }: PageProps<"
         )}
       </div>
 
-      <section className="mt-8 rounded-lg border border-line bg-ink-925 p-5">
+      <section className="mt-8 rounded-lg border border-line bg-ink-925 p-3 sm:p-5">
         <div className="mb-4 flex gap-1 font-mono text-[11px]">
           {(Object.keys(RANGES) as RangeKey[]).map((r) => (
             <Link
               key={r}
               href={`/markets/${m.symbol}?range=${r}`}
               scroll={false}
-              className={`rounded px-2.5 py-1 ${r === range ? "bg-ink-800 text-fg" : "text-fg-3 hover:text-fg-2"}`}
+              className={`flex min-h-8 flex-1 items-center justify-center rounded px-2.5 py-1 sm:min-h-0 sm:flex-none ${r === range ? "bg-ink-800 text-fg" : "text-fg-3 hover:text-fg-2"}`}
             >
               {r}
             </Link>

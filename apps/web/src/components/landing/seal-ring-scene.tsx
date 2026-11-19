@@ -244,7 +244,7 @@ function Rig({ children }: { children: React.ReactNode }) {
   // wide screens: object sits right of the headline; narrow: centred above it, smaller
   const narrow = useThree((s) => s.viewport.aspect < 1);
   return (
-    <group position={narrow ? [0, 1.25, 0] : [1.9, 0.35, 0]} scale={narrow ? 0.56 : 1}>
+    <group position={narrow ? [0, 1.25, 0] : [1.9, 0.35, 0]} scale={narrow ? 0.5 : 1}>
       <group ref={g}>{children}</group>
     </group>
   );

@@ -76,7 +76,7 @@ export function ConnectWallet() {
         {isPending ? "Connecting…" : "Connect"}
       </button>
       {open && (
-        <div className="absolute right-0 z-50 mt-2 w-72 rounded-2xl border border-line bg-ink-900 p-2 shadow-2xl shadow-black/60">
+        <div className="absolute right-0 z-50 mt-2 w-[min(18rem,calc(100vw-1.5rem))] rounded-2xl border border-line bg-ink-900 p-2 shadow-2xl shadow-black/60">
           <p className="px-2 pb-2 pt-1 font-mono text-[11px] uppercase tracking-wider text-fg-3">Detected wallets</p>
           {wallets.length === 0 && (
             <p className="px-2 py-3 text-sm text-fg-2">No browser wallet detected. Install an EIP-6963 wallet to continue.</p>

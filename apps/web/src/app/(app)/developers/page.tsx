@@ -3,7 +3,7 @@ import { WEBHOOK_EVENTS } from "@blackout/api";
 
 export const metadata: Metadata = { title: "Developers" };
 
-const pre = "mt-3 overflow-x-auto rounded-md border border-line bg-ink-950 p-4 font-mono text-xs leading-relaxed text-fg-2";
+const pre = "mt-3 overflow-x-auto rounded-md border border-line bg-ink-950 p-3 font-mono text-[11px] sm:p-4 sm:text-xs leading-relaxed text-fg-2";
 
 const SDK = `import { Blackout } from "@blackout/sdk";
 
@@ -46,7 +46,7 @@ export async function POST(req: Request) {
 
 export default function Page() {
   return (
-    <main className="mx-auto w-full max-w-5xl flex-1 px-6 py-12">
+    <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6 sm:py-12">
       <p className="label">Module M5</p>
       <h1 className="display mt-3 text-4xl sm:text-5xl">Developers</h1>
       <p className="mt-4 max-w-2xl text-fg-2">

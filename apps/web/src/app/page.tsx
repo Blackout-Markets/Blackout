@@ -39,7 +39,7 @@ export default function Home() {
           <div className="panel relative h-[calc(100svh-5.5rem)] min-h-[640px] overflow-hidden">
             <SealRingScene symbols={HERO_SYMBOLS} />
 
-            <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-6 lg:p-10">
+            <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-5 sm:p-6 lg:p-10">
               <div className="flex items-start justify-between gap-6">
                 <p className="label">Fig. 0 &nbsp; Tokens go through readable. They come out sealed.</p>
                 <p className="label hidden text-right sm:block">
@@ -47,19 +47,19 @@ export default function Home() {
                 </p>
               </div>
 
-              <div className="grid items-end gap-10 lg:grid-cols-[1fr_auto]">
-                <div>
-                  <h1 className="display text-[clamp(3.6rem,8.4vw,8.6rem)]">
+              <div className="grid items-end gap-8 sm:gap-10 lg:grid-cols-[1fr_auto]">
+                <div className="min-w-0">
+                  <h1 className="display text-[clamp(2.6rem,12vw,8.6rem)] sm:text-[clamp(3.6rem,8.4vw,8.6rem)]">
                     Settlement,
                     <br />
                     <span className="text-fg-2">blacked out.</span>
                   </h1>
-                  <p className="mt-7 max-w-[34rem] text-[16px] leading-relaxed text-fg-2">
+                  <p className="mt-5 max-w-[34rem] text-[15px] leading-relaxed sm:mt-7 sm:text-[16px] text-fg-2">
                     Private settlement for AI agents trading Robinhood Stock Tokens. The chain checks proofs. It never
                     reads your size, your price or your strategy.
                   </p>
                 </div>
-                <div className="pointer-events-auto flex items-center gap-3">
+                <div className="pointer-events-auto flex flex-wrap items-center gap-3">
                   <Link href="/markets" className="btn-signal">
                     Open the app
                   </Link>
@@ -136,10 +136,10 @@ export default function Home() {
               </div>
               <ul className="self-end border-t border-line-strong">
                 {SURFACES.map(([name, body]) => (
-                  <li key={name} className="grid grid-cols-[150px_1fr_auto] gap-6 border-b border-line py-6">
+                  <li key={name} className="grid grid-cols-[1fr_auto] gap-x-6 gap-y-2 border-b border-line py-6 sm:grid-cols-[150px_1fr_auto]">
                     <span className="text-[15px] text-fg">{name}</span>
-                    <span className="text-[14px] leading-relaxed text-fg-2">{body}</span>
-                    <span className="label whitespace-nowrap">M5</span>
+                    <span className="col-span-2 row-start-2 text-[14px] leading-relaxed text-fg-2 sm:col-span-1 sm:row-start-auto">{body}</span>
+                    <span className="label col-start-2 row-start-1 whitespace-nowrap sm:col-start-auto">M5</span>
                   </li>
                 ))}
               </ul>
@@ -179,8 +179,8 @@ export default function Home() {
       <footer className="overflow-hidden border-t border-line">
         <div className="mx-auto max-w-[1440px] px-6 lg:px-10">
           <div className="flex flex-wrap items-center justify-between gap-6 py-10 text-[13px] text-fg-2">
-            <div className="flex flex-wrap items-center gap-x-7 gap-y-3">
-              <Wordmark className="mr-4 text-[13px] text-fg" size={22} />
+            <div className="flex flex-wrap items-center gap-x-7 gap-y-4">
+              <Wordmark className="mr-4 w-full text-[13px] text-fg sm:w-auto" size={22} />
               <Link href="/markets" className="hover:text-fg">Markets</Link>
               <Link href="/developers" className="hover:text-fg">Developers</Link>
               <Link href="/proofs" className="hover:text-fg">Proofs</Link>

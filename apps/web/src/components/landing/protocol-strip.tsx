@@ -199,7 +199,7 @@ export function ProtocolStrip() {
             <li
               key={s.k}
               className={
-                "relative flex min-w-0 flex-col gap-2 border-t border-line px-6 py-6 lg:px-8 " +
+                "relative flex min-w-0 flex-col gap-2 border-t border-line px-4 py-5 sm:px-6 sm:py-6 lg:px-8 " +
                 (i % 2 === 1 ? "border-l " : "") +
                 (i > 0 ? "lg:border-l" : "")
               }

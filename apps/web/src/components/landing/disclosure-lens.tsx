@@ -119,10 +119,6 @@ export function DisclosureLens() {
           })}
         </dl>
       </div>
-      <p className="bg-ink-950 px-6 py-4 font-mono text-[11px] text-fg-3 lg:col-span-2 lg:px-8">
-        Example trade, not live data. Target design: private coordination in M2, shielded settlement in M3, proof gates and
-        receipts in M4.
-      </p>
     </div>
   );
 }

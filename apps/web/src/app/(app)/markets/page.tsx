@@ -37,7 +37,7 @@ export default async function MarketsPage({ searchParams }: PageProps<"/markets"
     `/markets?${new URLSearchParams({ ...(q && { q }), type, sort, ...o }).toString()}`;
 
   return (
-    <main className="mx-auto w-full max-w-7xl flex-1 px-6 py-12">
+    <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 sm:py-12">
       <div className="flex flex-wrap items-end justify-between gap-6">
         <div>
           <p className="font-mono text-xs uppercase tracking-wider text-fg-3">Tokenized markets · Robinhood Chain 4663</p>
@@ -48,12 +48,12 @@ export default async function MarketsPage({ searchParams }: PageProps<"/markets"
             for the underlying listed security, not the onchain token.
           </p>
         </div>
-        <form className="flex flex-wrap gap-2" action="/markets">
+        <form className="flex w-full flex-wrap gap-2 sm:w-auto" action="/markets">
           <input
             name="q"
             defaultValue={q}
             placeholder="Search ticker or name"
-            className="h-9 w-56 rounded-md border border-line bg-ink-900 px-3 font-mono text-xs text-fg placeholder:text-fg-3 focus:border-celadon/40 focus:outline-none"
+            className="h-9 w-full min-w-0 flex-1 rounded-md sm:w-56 sm:flex-none border border-line bg-ink-900 px-3 font-mono text-xs text-fg placeholder:text-fg-3 focus:border-celadon/40 focus:outline-none"
           />
           <select name="type" defaultValue={type} className="h-9 rounded-md border border-line bg-ink-900 px-2 font-mono text-xs text-fg-2">
             <option value="all">All</option>
@@ -66,7 +66,7 @@ export default async function MarketsPage({ searchParams }: PageProps<"/markets"
       </div>
 
       <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
-        <nav className="flex gap-1 font-mono text-[11px]" aria-label="Sort">
+        <nav className="flex flex-wrap gap-1 font-mono text-[11px]" aria-label="Sort">
           {(Object.keys(SORTS) as Sort[]).map((s) => (
             <Link
               key={s}
@@ -82,11 +82,11 @@ export default async function MarketsPage({ searchParams }: PageProps<"/markets"
         </p>
       </div>
 
-      <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" data-testid="market-cards">
+      <ul className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" data-testid="market-cards">
         {cards.map(({ m, quote }) => {
           const up = (quote?.changePct ?? 0) >= 0;
           return (
-            <li key={m.tokenAddress}>
+            <li key={m.tokenAddress} className="min-w-0">
               <Link
                 href={`/markets/${m.symbol}`}
                 className="group flex h-full flex-col rounded-lg border border-line bg-ink-925 p-4 transition-colors hover:border-line-strong hover:bg-ink-900"

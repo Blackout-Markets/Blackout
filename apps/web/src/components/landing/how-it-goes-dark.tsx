@@ -299,13 +299,13 @@ export function HowItGoesDark() {
         {STEPS.map((s, n) => (
           <article
             key={s.title}
-            className="flex min-h-[72vh] flex-col justify-center border-b border-line py-16 pr-10 last:border-b-0"
+            className="flex flex-col justify-center border-b border-line py-12 last:border-b-0 lg:min-h-[72vh] lg:py-16 lg:pr-10"
           >
             <span className="label">{String(n + 1).padStart(2, "0")} / 03</span>
             <h3
               className={
-                "display mt-5 text-[clamp(2.2rem,3.6vw,3.4rem)] transition-colors duration-700 " +
-                (step === n ? "text-fg" : "text-fg-3")
+                "display mt-5 text-[clamp(2.2rem,3.6vw,3.4rem)] text-fg transition-colors duration-700 " +
+                (step === n ? "lg:text-fg" : "lg:text-fg-3")
               }
             >
               {s.title}

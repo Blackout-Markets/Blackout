@@ -224,7 +224,10 @@ function Gate({ x, h }: { x: number; h: number }) {
 }
 
 function Rails({ reduce }: { reduce: boolean }) {
-  const W = useThree((s) => s.viewport.width);
+  const VW = useThree((s) => s.viewport.width);
+  // The rails, gate labels and SETTLED tag need ~12 world units; narrow (phone) viewports scale the whole rig down.
+  const k = Math.min(1, VW / 12);
+  const W = VW / k;
   const gateX = W * 0.06;
   const startX = -W / 2 + 2.2;
   const endX = W / 2 - 2.4;
@@ -260,7 +263,7 @@ function Rails({ reduce }: { reduce: boolean }) {
     <>
       <ambientLight intensity={0.3} />
       <directionalLight position={[2, 5, 4]} intensity={1.1} />
-      <group ref={root} rotation={[-0.3, 0, 0]}>
+      <group ref={root} rotation={[-0.3, 0, 0]} scale={k}>
         {lanes.map((y) => (
           <mesh key={y} position={[(startX + endX) / 2, y - 0.23, -0.02]}>
             <boxGeometry args={[endX - startX + 1.3, 0.01, 0.3]} />
@@ -303,7 +306,7 @@ export function PolicyGate() {
   return (
     <div className="relative overflow-hidden rounded-[14px] border border-line bg-ink-925">
       <Stage
-        className="h-[400px] w-full"
+        className="h-[260px] w-full sm:h-[400px]"
         camera={{ position: [0, 0.2, 10], fov: 30 }}
       >
         <Rails reduce={reduce} />
@@ -313,9 +316,6 @@ export function PolicyGate() {
         markets under the size cap pass and settle. An order for a market
         outside the policy, one above the cap, and one after the session expired
         are reverted.
-      </p>
-      <p className="pointer-events-none absolute bottom-4 left-6 font-mono text-[11px] text-fg-3">
-        Illustration. Ships in M5.
       </p>
     </div>
   );

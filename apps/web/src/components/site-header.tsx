@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ConnectWallet } from "./connect-wallet";
+import { MobileNav } from "./mobile-nav";
 
 const NAV = [
   ["Markets", "/markets"],
@@ -31,23 +32,26 @@ export function Wordmark({ className = "", size = 24 }: { className?: string; si
 export function SiteHeader() {
   return (
     <header className="sticky top-0 z-40 px-3 pt-3 lg:px-4">
-      <div className="mx-auto flex h-14 max-w-[1440px] items-center gap-10 rounded-[10px] border border-line-strong bg-ink-900 pl-4 pr-2 lg:pl-5">
-        <Link href="/" aria-label="BLACKOUT home" className="text-[14px] text-fg">
-          <Wordmark size={26} />
-        </Link>
-        <nav className="hidden items-center gap-7 text-[13px] text-fg-2 lg:flex">
-          {NAV.map(([label, href]) => (
-            <Link key={href} href={href} className="hover:text-fg">
-              {label}
-            </Link>
-          ))}
-        </nav>
-        <div className="ml-auto flex items-center gap-3">
-          <span className="hidden items-center gap-2 rounded-[6px] border border-line px-3 py-[7px] font-mono text-[11px] text-fg-2 md:inline-flex">
-            <span aria-hidden className="h-[6px] w-[6px] rounded-full bg-warn" />
-            Testnet 46630
-          </span>
-          <ConnectWallet />
+      <div className="relative mx-auto max-w-[1440px]">
+        <div className="flex h-14 items-center gap-4 rounded-[10px] border border-line-strong bg-ink-900 pl-4 pr-2 lg:gap-10 lg:pl-5">
+          <Link href="/" aria-label="BLACKOUT home" className="text-[14px] text-fg">
+            <Wordmark size={26} className="max-[380px]:[&>span:last-child]:hidden" />
+          </Link>
+          <nav className="hidden items-center gap-7 text-[13px] text-fg-2 lg:flex">
+            {NAV.map(([label, href]) => (
+              <Link key={href} href={href} className="hover:text-fg">
+                {label}
+              </Link>
+            ))}
+          </nav>
+          <div className="ml-auto flex items-center gap-3">
+            <span className="hidden items-center gap-2 rounded-[6px] border border-line px-3 py-[7px] font-mono text-[11px] text-fg-2 md:inline-flex">
+              <span aria-hidden className="h-[6px] w-[6px] rounded-full bg-warn" />
+              Testnet 46630
+            </span>
+            <ConnectWallet />
+            <MobileNav items={NAV} />
+          </div>
         </div>
       </div>
     </header>

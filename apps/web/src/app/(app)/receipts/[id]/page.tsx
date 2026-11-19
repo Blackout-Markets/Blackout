@@ -116,7 +116,7 @@ export default async function ReceiptPage({ params, searchParams }: PageProps<"/
   const result = chainId === undefined ? { ok: false as const, status: 400, error: "unsupported chainId" } : await lookupReceipt(chainId, id);
 
   return (
-    <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-12">
+    <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8 sm:px-6 sm:py-12">
       <p className="font-mono text-xs uppercase tracking-wider text-fg-3">Proof receipt</p>
       <h1 className="mt-2 break-all font-mono text-2xl tracking-tight">{short(id)}</h1>
       {result.ok ? (

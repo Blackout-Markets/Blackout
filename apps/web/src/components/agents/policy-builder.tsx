@@ -232,7 +232,7 @@ export function PolicyBuilder({ chainId, markets, escrow, usd }: Props) {
               key={m.address}
               type="button"
               onClick={() => setPicked(toggle(picked, m.address))}
-              className={`rounded-md border px-2.5 py-1 font-mono text-xs ${picked.includes(m.address) ? "border-fg-2 text-fg" : "border-line text-fg-3"}`}
+              className={`rounded-md border px-2.5 py-1.5 font-mono text-xs max-lg:min-h-9 ${picked.includes(m.address) ? "border-fg-2 text-fg" : "border-line text-fg-3"}`}
             >
               {m.symbol}
             </button>

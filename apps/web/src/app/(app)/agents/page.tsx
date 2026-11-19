@@ -16,7 +16,7 @@ export default async function Page() {
   const escrow = (await receiptContracts(chainId))?.escrow;
   const markets = MARKETS.map((m) => ({ symbol: m.symbol, address: getAddress(m.tokenAddress) }));
   return (
-    <main className="mx-auto w-full max-w-7xl flex-1 px-6 py-12">
+    <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 sm:py-12">
       <p className="label">Module M5 · Robinhood Chain Testnet {chainId}</p>
       <h1 className="display mt-3 text-4xl sm:text-5xl">Agent Control Center</h1>
       <p className="mt-4 max-w-2xl text-fg-2">
