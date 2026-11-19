@@ -1,0 +1,15 @@
+{
+  "AgreementEngine": "0x312D85112d28E60CD0E44d8bb84Ea92Ae4c9223D",
+  "AttestationCondition": "0x221255F7EE1C0B61f6cF2B42ED7497601666adF7",
+  "BilateralEscrow": "0xF457Ebf4Fccf3920c787F091Ec9b78829f218ba1",
+  "CompositeCondition": "0x85E4Aa475E5426EBd4C17F9EDF9c4E4dbdDAE4f3",
+  "DeadlineCondition": "0xe2Ce1e50569f1D0fFDD0cBED0714a533309B6f92",
+  "SettlementCondition": "0xb56b381D80C285535fBA1A6e06Ce50dA2a5ea770",
+  "SettlementFactory": "0xBedA37e85384366307c850b5a1aC1a439A00322a",
+  "SettlementRegistry": "0xa74706aee1Ea964BA68817A1e93417Db4bD82880",
+  "TimeCondition": "0x8710638118c971a810dF9334b8B38c8e3Dd0FAd3",
+  "assets": [],
+  "chainId": 46630,
+  "deployBlock": 12168052,
+  "owner": "0x84811fa225461c24285E16F331Ec942ac9a1C199"
+}

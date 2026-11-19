@@ -9,6 +9,7 @@ import { DisclosureLens } from "@/components/landing/disclosure-lens";
 import { PolicyGate } from "@/components/landing/policy-gate";
 import { ReleaseRail } from "@/components/landing/release-rail";
 import { ClosingLine } from "@/components/landing/closing-line";
+import { DeployedContracts } from "@/components/landing/deployed-contracts";
 
 /* Symbols shown on the hero tokens: only ones present in the registry snapshot. */
 const PREFERRED = ["NVDA", "AAPL", "TSLA", "SPY", "QQQ", "MSFT", "AMZN", "META", "GOOGL", "AMD", "NFLX", "PLTR"];
@@ -172,6 +173,9 @@ export default function Home() {
               </Link>
             </div>
           </section>
+
+          {/* ── Deployed contracts (read from contracts/deployments) ── */}
+          <DeployedContracts />
         </div>
       </main>
 
