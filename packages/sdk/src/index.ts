@@ -1,0 +1,259 @@
+/**
+ * @blackout/sdk — TypeScript client for BLACKOUT (brief §11.5).
+ *
+ *   const blackout = new Blackout({ baseUrl, chainId, signer, walletClient, publicClient });
+ *   const nvda = await blackout.markets.get("NVDA");
+ *   const { rfqId, body } = await blackout.rfq.open({ market: nvda.tokenAddress, side: "BUY", size, ... });
+ *   const quotes = await blackout.rfq.getQuotes(rfqId);
+ *   const tx = await blackout.settlement.prepareFund(settlementId, terms);   // unsigned, with a summary
+ *   await blackout.settlement.execute(tx, { confirm: true });               // only now does money move
+ *
+ * Unsafe actions are explicit: nothing signs a transaction unless `execute` is called with `confirm: true`,
+ * and `execute` simulates first unless told otherwise. Coordination requests are EIP-712 signed locally;
+ * sizes, limits and quotes are encrypted before they leave the process.
+ */
+import type { ActionRequest, Decision, PolicyState } from "@blackout/agent-policy";
+import { POLICY_TYPED, requestDigest } from "@blackout/agent-policy";
+import type { DealView, PreparedTx } from "@blackout/api";
+import {
+  acceptRequest,
+  buildQuote,
+  buildRfq,
+  cancelRequest,
+  hashTerms,
+  keyRequest,
+  linkRequest,
+  openInvitation,
+  openQuote,
+  readRequest,
+  termsFor,
+  type CoordinationKeyPair,
+  type EscrowTerms,
+  type InboxItem,
+  type KeyRecord,
+  type NewRfq,
+  type QuoteBody,
+  type RfqBody,
+  type Signer,
+} from "@blackout/private-rfq";
+import type { AgentPolicy, BlackoutReceipt, Market } from "@blackout/schemas";
+import type { Address, Hex, PublicClient, WalletClient } from "viem";
+
+export type { DealView, PreparedTx, Signer, EscrowTerms, InboxItem, Market, BlackoutReceipt, Decision };
+
+export class BlackoutApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+  ) {
+    super(`${code}: ${message}`);
+  }
+}
+
+export class UnsafeActionError extends Error {}
+
+export type BlackoutOptions = {
+  /** Origin of the BLACKOUT web app, e.g. https://blackout.example — the SDK appends /api/v1. */
+  baseUrl: string;
+  chainId: number;
+  /** Signs coordination requests (viem local account, wallet client account or agent session key). */
+  signer?: Signer;
+  /** Coordination keypair (from deriveCoordinationKey). Required to read encrypted RFQs and quotes. */
+  coordinationKey?: CoordinationKeyPair;
+  walletClient?: WalletClient;
+  publicClient?: PublicClient;
+  fetch?: (req: Request) => Promise<Response>;
+};
+
+type Opened = { item: InboxItem; body: RfqBody };
+type OpenedQuote = { quote: InboxItem["quotes"][number]; body: QuoteBody };
+
+/** `authorization` value for signed reads (GET /rfqs). */
+export function readAuth(read: unknown): string {
+  return `Blackout ${Buffer.from(JSON.stringify(read), "utf8").toString("base64url")}`;
+}
+
+export class Blackout {
+  readonly chainId: number;
+  private readonly api: string;
+  private readonly doFetch: (req: Request) => Promise<Response>;
+
+  constructor(private readonly o: BlackoutOptions) {
+    this.chainId = o.chainId;
+    this.api = `${o.baseUrl.replace(/\/$/, "")}/api/v1`;
+    this.doFetch = o.fetch ?? ((r) => fetch(r));
+  }
+
+  // ── transport ──
+
+  async request<T>(method: "GET" | "POST", path: string, opts: { body?: unknown; headers?: Record<string, string>; idempotencyKey?: string } = {}): Promise<T> {
+    const sep = path.includes("?") ? "&" : "?";
+    const headers: Record<string, string> = { accept: "application/json", ...opts.headers };
+    if (opts.body !== undefined) headers["content-type"] = "application/json";
+    if (opts.idempotencyKey) headers["idempotency-key"] = opts.idempotencyKey;
+    const res = await this.doFetch(
+      new Request(`${this.api}${path}${sep}chainId=${this.chainId}`, {
+        method,
+        headers,
+        body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+      }),
+    );
+    const j = (await res.json().catch(() => ({}))) as { error?: { code: string; message: string } };
+    if (!res.ok) throw new BlackoutApiError(res.status, j.error?.code ?? "HTTP_ERROR", j.error?.message ?? res.statusText);
+    return j as T;
+  }
+
+  private signer(): Signer {
+    if (!this.o.signer) throw new Error("this call needs `signer`");
+    return this.o.signer;
+  }
+  private key(): CoordinationKeyPair {
+    if (!this.o.coordinationKey) throw new Error("this call needs `coordinationKey` (deriveCoordinationKey)");
+    return this.o.coordinationKey;
+  }
+
+  // ── markets ──
+
+  readonly markets = {
+    list: () => this.request<Market[]>("GET", "/markets"),
+    /** By symbol or token address. A symbol shared by two tokens is an error: pass the address. */
+    get: (symbolOrAddress: string) => this.request<Market>("GET", `/markets/${encodeURIComponent(symbolOrAddress)}`),
+  };
+
+  // ── private coordination ──
+
+  readonly keys = {
+    register: async () => this.request<KeyRecord>("POST", "/keys", { body: await keyRequest(this.signer(), this.chainId, this.key()) }),
+    get: (owner: Address) => this.request<KeyRecord>("GET", `/keys/${owner}`),
+  };
+
+  readonly rfq = {
+    /** Opens an RFQ. Invitee public keys are looked up unless given. The plaintext body stays with the caller. */
+    open: async (n: Omit<NewRfq, "invitees"> & { invitees: (Address | { address: Address; publicKey: Hex })[] }, idempotencyKey?: string) => {
+      const invitees = await Promise.all(
+        n.invitees.map(async (i) => (typeof i === "string" ? { address: i, publicKey: (await this.keys.get(i)).publicKey as Hex } : i)),
+      );
+      const { request, body } = await buildRfq(this.signer(), this.chainId, { ...n, invitees });
+      const r = await this.request<{ id: Hex; status: string }>("POST", "/rfqs", { body: request, idempotencyKey });
+      return { rfqId: r.id, status: r.status, body };
+    },
+    inbox: async () => this.request<InboxItem[]>("GET", "/rfqs", { headers: { authorization: readAuth(await readRequest(this.signer(), this.chainId)) } }),
+    get: async (id: Hex) => this.request<InboxItem>("GET", `/rfqs/${id}`, { headers: { authorization: readAuth(await readRequest(this.signer(), this.chainId)) } }),
+    /** Invitee side: decrypt the invitation addressed to the signer. */
+    openInvitation: async (id: Hex): Promise<Opened> => {
+      const item = await this.rfq.get(id);
+      return { item, body: openInvitation(this.key(), this.signer().address, item) };
+    },
+    /** Invitee side: quote `payAmount` (settlement-asset base units) for the full size. */
+    quote: async (id: Hex, payAmount: bigint, opts: { settleBy: number; validFor?: number; idempotencyKey?: string }) => {
+      const { item, body } = await this.rfq.openInvitation(id);
+      if (!item.makerKey) throw new Error("maker has no coordination key registered");
+      const terms = termsFor(item.rfq, BigInt(body.size), this.signer().address, payAmount, opts.settleBy);
+      const req = await buildQuote(this.signer(), this.chainId, item.rfq, item.makerKey as Hex, terms, Math.floor(Date.now() / 1000) + (opts.validFor ?? 300));
+      const r = await this.request<{ quoteId: Hex; status: string }>("POST", `/rfqs/${id}/quotes`, { body: req, idempotencyKey: opts.idempotencyKey });
+      return { ...r, terms };
+    },
+    /** Maker side: every quote decrypted and checked against its public commitment. */
+    getQuotes: async (id: Hex): Promise<OpenedQuote[]> => {
+      const item = await this.rfq.get(id);
+      return item.quotes.map((quote) => ({ quote, body: openQuote(this.key(), quote) }));
+    },
+    accept: async (id: Hex, q: OpenedQuote, idempotencyKey?: string) => {
+      const req = await acceptRequest(this.signer(), this.chainId, id, q.quote.quoteId as Hex, hashTerms(q.body.terms));
+      return this.request<{ status: string }>("POST", `/quotes/${q.quote.quoteId}/accept`, { body: req, idempotencyKey });
+    },
+    cancel: async (id: Hex) => this.request<{ status: string }>("POST", `/rfqs/${id}/cancel`, { body: await cancelRequest(this.signer(), this.chainId, id) }),
+    linkSettlement: async (id: Hex, settlementId: Hex) =>
+      this.request<{ status: string }>("POST", `/rfqs/${id}/settlement`, { body: await linkRequest(this.signer(), this.chainId, id, settlementId) }),
+  };
+
+  // ── settlement (non-custodial: the API only ever returns unsigned calls) ──
+
+  readonly settlement = {
+    get: (id: Hex) => this.request<DealView>("GET", `/settlements/${id}`),
+    prepareFund: (id: Hex, terms: EscrowTerms, from?: Address) =>
+      this.request<PreparedTx>("POST", `/settlements/${id}/fund`, { body: { from: from ?? this.walletAddress(), terms } }),
+    prepareRefund: (id: Hex, terms: EscrowTerms, from?: Address) =>
+      this.request<PreparedTx>("POST", `/settlements/${id}/refund`, { body: { from: from ?? this.walletAddress(), terms } }),
+    /**
+     * Sends a prepared call from `walletClient`. Requires `confirm: true`; simulates first (and sends the
+     * approval, if any, first). `dryRun: true` simulates and returns without sending anything.
+     */
+    execute: async (tx: PreparedTx, opts: { confirm?: boolean; dryRun?: boolean; skipSimulation?: boolean } = {}) => {
+      const wc = this.o.walletClient;
+      const pc = this.o.publicClient;
+      if (!wc?.account || !pc) throw new Error("execute needs walletClient (with account) and publicClient");
+      if (wc.account.address.toLowerCase() !== tx.from.toLowerCase()) throw new UnsafeActionError(`prepared for ${tx.from}, wallet is ${wc.account.address}`);
+      if (tx.chainId !== this.chainId) throw new UnsafeActionError(`prepared for chain ${tx.chainId}`);
+      if (!opts.dryRun && opts.confirm !== true) throw new UnsafeActionError(`refusing to move funds without confirm: true — ${tx.summary}`);
+      const hashes: Hex[] = [];
+      const send = async (to: Address, data: Hex) => {
+        const h = await wc.sendTransaction({ account: wc.account!, chain: wc.chain, to, data });
+        const r = await pc.waitForTransactionReceipt({ hash: h });
+        if (r.status !== "success") throw new Error(`transaction ${h} reverted`);
+        hashes.push(h);
+      };
+      if (tx.approval) {
+        const allowance = await pc.readContract({
+          address: tx.approval.token,
+          abi: [{ type: "function", name: "allowance", stateMutability: "view", inputs: [{ type: "address" }, { type: "address" }], outputs: [{ type: "uint256" }] }],
+          functionName: "allowance",
+          args: [tx.from, tx.approval.spender],
+        });
+        if (allowance < BigInt(tx.approval.amount)) {
+          if (opts.dryRun) return { dryRun: true as const, needsApproval: true, summary: tx.summary, hashes };
+          await send(tx.approval.tx.to, tx.approval.tx.data);
+        }
+      }
+      if (!opts.skipSimulation) await pc.call({ account: tx.from, to: tx.to, data: tx.data });
+      if (opts.dryRun) return { dryRun: true as const, needsApproval: false, summary: tx.summary, hashes };
+      await send(tx.to, tx.data);
+      return { dryRun: false as const, summary: tx.summary, hashes };
+    },
+  };
+
+  readonly receipts = {
+    get: (settlementId: Hex) => this.request<BlackoutReceipt>("GET", `/receipts/${settlementId}`),
+  };
+
+  // ── agents ──
+
+  readonly agents = {
+    policy: (agent: Address, account: Address, token?: Address) =>
+      this.request<{ policyHash: Hex; active: boolean; validAfter: number; validUntil: number; remaining?: { perCall: string; daily: string } }>(
+        "GET",
+        `/agents/${agent}/policy?account=${account}${token ? `&token=${token}` : ""}`,
+      ),
+    /** Dry-run the §11.2 pipeline server-side. `sign` is the agent key; nothing is executed. */
+    simulate: async (args: {
+      policy: AgentPolicy;
+      policySignature: Hex;
+      request: ActionRequest;
+      sign: (digest: Hex) => Promise<Hex>;
+      state?: PolicyState;
+      account?: Address;
+    }) =>
+      this.request<{ dryRun: true; decision: Decision; onchain?: { matches: boolean; active: boolean; policyHash: Hex } }>("POST", `/agents/${args.request.agent}/simulate`, {
+        body: {
+          policy: args.policy,
+          policySignature: args.policySignature,
+          request: args.request,
+          signature: await args.sign(requestDigest(args.request)),
+          state: args.state,
+          account: args.account,
+        },
+      }),
+  };
+
+  private walletAddress(): Address {
+    const a = this.o.walletClient?.account?.address ?? this.o.signer?.address;
+    if (!a) throw new Error("pass `from`, or configure walletClient/signer");
+    return a;
+  }
+}
+
+/** Typed data the policy owner signs (pass to `signTypedData`). */
+export function policyTypedData(p: AgentPolicy) {
+  return { ...POLICY_TYPED, message: { ...p, validAfter: BigInt(p.validAfter), validUntil: BigInt(p.validUntil) } } as const;
+}

@@ -10,6 +10,7 @@
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
+    "@blackout/api": "workspace:*",
     "@blackout/chains": "workspace:*",
     "@blackout/market-data": "workspace:*",
     "@blackout/private-rfq": "workspace:*",

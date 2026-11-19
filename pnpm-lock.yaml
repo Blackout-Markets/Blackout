@@ -17,6 +17,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@blackout/api':
+        specifier: workspace:*
+        version: link:../../packages/api
       '@blackout/chains':
         specifier: workspace:*
         version: link:../../packages/chains
@@ -102,6 +105,40 @@ importers:
       viem:
         specifier: ^2.38.0
         version: 2.58.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(zod@4.6.7)
+    devDependencies:
+      '@types/node':
+        specifier: ^22
+        version: 22.20.5
+      tsx:
+        specifier: ^4
+        version: 4.23.15
+      typescript:
+        specifier: ^5.9.0
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.0
+        version: 3.2.7(@types/debug@4.1.13)(@types/node@22.20.5)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.15)
+
+  packages/api:
+    dependencies:
+      '@blackout/agent-policy':
+        specifier: workspace:*
+        version: link:../agent-policy
+      '@blackout/private-rfq':
+        specifier: workspace:*
+        version: link:../private-rfq
+      '@blackout/proofs':
+        specifier: workspace:*
+        version: link:../proofs
+      '@blackout/schemas':
+        specifier: workspace:*
+        version: link:../schemas
+      viem:
+        specifier: ^2.38.0
+        version: 2.58.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(zod@4.6.7)
+      zod:
+        specifier: ^4.1.0
+        version: 4.6.7
     devDependencies:
       '@types/node':
         specifier: ^22
@@ -235,6 +272,40 @@ importers:
         specifier: ^4.1.0
         version: 4.6.7
     devDependencies:
+      typescript:
+        specifier: ^5.9.0
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.0
+        version: 3.2.7(@types/debug@4.1.13)(@types/node@22.20.5)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.15)
+
+  packages/sdk:
+    dependencies:
+      '@blackout/agent-policy':
+        specifier: workspace:*
+        version: link:../agent-policy
+      '@blackout/api':
+        specifier: workspace:*
+        version: link:../api
+      '@blackout/private-rfq':
+        specifier: workspace:*
+        version: link:../private-rfq
+      '@blackout/proofs':
+        specifier: workspace:*
+        version: link:../proofs
+      '@blackout/schemas':
+        specifier: workspace:*
+        version: link:../schemas
+      viem:
+        specifier: ^2.38.0
+        version: 2.58.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(zod@4.6.7)
+    devDependencies:
+      '@types/node':
+        specifier: ^22
+        version: 22.20.5
+      tsx:
+        specifier: ^4
+        version: 4.23.15
       typescript:
         specifier: ^5.9.0
         version: 5.9.3

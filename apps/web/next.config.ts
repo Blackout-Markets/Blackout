@@ -3,6 +3,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   // Workspace packages ship TypeScript source (no build step).
   transpilePackages: [
+    "@blackout/api",
+    "@blackout/agent-policy",
     "@blackout/chains",
     "@blackout/schemas",
     "@blackout/market-data",

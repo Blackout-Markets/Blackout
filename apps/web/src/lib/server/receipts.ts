@@ -38,7 +38,7 @@ export async function receiptContracts(chainId: number): Promise<ReceiptContract
   };
 }
 
-function clientFor(chainId: number): PublicClient | undefined {
+export function clientFor(chainId: number): PublicClient | undefined {
   const chain = chainById(chainId);
   if (!chain) return undefined;
   const urls = rpcUrlsFor(chain, RPC_OVERRIDE[chainId]);
