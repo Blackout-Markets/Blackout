@@ -92,3 +92,7 @@ Limits: subscriptions, queue and dedupe set live in server memory (restart clear
 | `webhooks` | warning | deliveries failed or pending too long |
 
 A check alerts only after consecutive failures (anti-flap), fires once and resolves once. Transitions POST `{text, content, alert}` to `BLACKOUT_ALERT_WEBHOOK_URL` (Slack- and Discord-compatible), else go to the server log. Interval: `BLACKOUT_MONITOR_INTERVAL_MS` (default 30000). State is in-memory per process; addresses are read from `contracts/deployments` at process start, so restart after a redeploy.
+
+## Vault and session events (M6d)
+
+Webhook event types added: `shielded.commitment` `{vault, commitment, index}`, `shielded.nullifier` `{vault, nullifier}` (public chain values only; the encrypted note is never forwarded), and `session.granted` `{account, agent, epoch, policyHash, validAfter, validUntil}`, `session.revoked` `{account, agent, epoch}`, `session.executed` `{account, agent, policyHash, target, selector}`. All carry `txHash` and `blockNumber`. The vault watcher starts when `shielded-chain-<id>.json` has `ShieldedVault`; AgentAccounts are watched only from the explicit list `BLACKOUT_WATCH_ACCOUNTS="0x…,0x…"` (a topic-only filter would accept spoofed events from any contract). Each watcher has its own health check `watcher:<chain>:<escrow|vault|agents>`.

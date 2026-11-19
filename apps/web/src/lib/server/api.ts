@@ -1,4 +1,5 @@
-import { alertWebhook, codeCheck, createApi, Monitor, rpcCheck, watchEscrow, watcherCheck, webhookCheck, WebhookHub, type Check } from "@blackout/api";
+import { alertWebhook, codeCheck, createApi, Monitor, rpcCheck, watchAgentAccounts, watchEscrow, watcherCheck, watchVault, webhookCheck, WebhookHub, type Check } from "@blackout/api";
+import { getAddress, isAddress } from "viem";
 import { DEFAULT_CHAIN, localAnvil, robinhoodTestnet } from "@blackout/chains";
 import { canonicalMarkets } from "@blackout/market-data";
 import { clientFor, lookupReceipt, receiptContracts } from "./receipts";
@@ -35,9 +36,16 @@ export const webhookHub = (g.__blackoutHub ??= (() => {
         for (const [name, addr] of Object.entries({ escrow: c.escrow, engine: c.engine, proofRegistry: c.proofRegistry }))
           if (addr) checks.push(codeCheck(chainId, client, name, addr));
         const head = await client.getBlockNumber();
-        const w = watchEscrow(hub, { client, escrow: c.escrow, chainId, fromBlock: head + 1n });
-        w.start();
-        checks.push(watcherCheck(w));
+        const from = { client, chainId, fromBlock: head + 1n };
+        const watchers = [watchEscrow(hub, { ...from, escrow: c.escrow })];
+        if (c.vault) watchers.push(watchVault(hub, { ...from, vault: c.vault }));
+        // AgentAccounts to watch: BLACKOUT_WATCH_ACCOUNTS="0xabc…,0xdef…" (explicit list; topic-only filters are spoofable)
+        const accounts = (process.env.BLACKOUT_WATCH_ACCOUNTS ?? "").split(",").map((x) => x.trim()).filter((x) => isAddress(x)).map((x) => getAddress(x));
+        if (accounts.length) watchers.push(watchAgentAccounts(hub, { ...from, accounts }));
+        for (const w of watchers) {
+          w.start();
+          checks.push(watcherCheck(w));
+        }
       })
       .catch(() => undefined);
   }

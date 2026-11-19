@@ -170,6 +170,8 @@ contract AgentHandler is Test {
     mapping(uint256 => uint256) public spentOnDay;
     uint256 public overCap; // successful moves that broke a cap or went to a non-granted recipient
     uint256 public ok;
+    uint256 public inPolicy; // approves the policy must allow (granted spender, within per-call and daily caps)
+    uint256 public falseRejects; // in-policy approves that reverted anyway
 
     constructor(AgentAccount a, address ag, address tk, address sp, address st, uint128 pc, uint128 d) {
         (acct, agent, token, spender, stranger, perCall, daily) = (a, ag, tk, sp, st, pc, d);
@@ -179,12 +181,16 @@ contract AgentHandler is Test {
         amount = uint128(bound(amount, 0, 2 * uint256(daily)));
         address to = foreign ? stranger : spender;
         uint256 day = block.timestamp / 1 days;
+        bool allowed = !foreign && amount <= perCall && spentOnDay[day] + amount <= daily;
+        if (allowed) inPolicy++;
         vm.prank(agent);
         try acct.executeAsSession(agent, token, 0, abi.encodeCall(IERC20.approve, (to, amount))) {
             ok++;
             spentOnDay[day] += amount;
             if (foreign || amount > perCall || spentOnDay[day] > daily) overCap++;
-        } catch {}
+        } catch {
+            if (allowed) falseRejects++;
+        }
     }
 
     function transfer(uint128 amount) external {
@@ -240,9 +246,11 @@ contract AgentInvariants is Base {
         assertEq(address(acct).balance, 10 ether);
     }
 
-    /// Non-vacuity: some approvals must succeed, otherwise the cap invariant proves nothing.
+    /// Non-vacuity: every in-policy approve must succeed, so the cap invariant is not met by rejecting everything.
+    /// (A per-run "ok > 0" is flaky: only ~1/6 of random approves are in policy, so short runs can have none.)
     function afterInvariant() public view {
-        assertGt(h.ok(), 0, "no session approve succeeded");
+        assertEq(h.falseRejects(), 0, "in-policy session approve rejected");
+        assertEq(h.ok() >= h.inPolicy(), true, "fewer successes than in-policy attempts");
     }
 
     function invariant_remainingWithinCap() public view {

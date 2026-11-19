@@ -8,7 +8,7 @@
  */
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { BILATERAL_ESCROW_ABI } from "@blackout/proofs";
-import { keccak256, stringToHex, type Address, type Hex, type PublicClient } from "viem";
+import { getAddress, keccak256, parseAbi, stringToHex, type Abi, type Address, type Hex, type PublicClient } from "viem";
 
 export const WEBHOOK_EVENTS = [
   "intent.created",
@@ -23,6 +23,11 @@ export const WEBHOOK_EVENTS = [
   "settlement.finalized",
   "settlement.refunded",
   "policy.denied",
+  "session.granted",
+  "session.revoked",
+  "session.executed",
+  "shielded.commitment",
+  "shielded.nullifier",
 ] as const;
 export type WebhookEventType = (typeof WEBHOOK_EVENTS)[number] | "webhook.test";
 
@@ -232,16 +237,32 @@ export class WebhookHub {
   }
 }
 
+type RawLog = { args: Record<string, unknown>; eventName: string; transactionHash: Hex; logIndex: number; blockNumber: bigint; address: Address };
+/** Map one decoded log to a webhook event (or skip it). Payloads: ids, addresses and hashes only. */
+export type LogMapper = (log: RawLog, base: { txHash: Hex; blockNumber: number }) => [WebhookEventType, Record<string, unknown>] | undefined;
+
 /**
- * Turn T1 escrow logs into settlement.* events. Poll-based (works on any RPC); returns `poll` for tests and
- * a stop function. Event ids derive from tx hash + log index, so re-scanning a range never double-sends.
+ * Poll-based log watcher (works on any RPC). Event ids derive from type + tx hash + log index, so re-scanning
+ * a range never double-sends. `stats()` feeds the monitor's watcher check.
  */
-export function watchEscrow(
+export function watchLogs(
   hub: WebhookHub,
-  opts: { client: PublicClient; escrow: Address; chainId: number; fromBlock: bigint; intervalMs?: number },
+  opts: { client: PublicClient; address: Address | Address[]; abi: Abi; chainId: number; fromBlock: bigint; kind: string; map: LogMapper; intervalMs?: number },
 ) {
   let next = opts.fromBlock;
-  const st = { chainId: opts.chainId, escrow: opts.escrow, nextBlock: opts.fromBlock, lastOkAt: 0, lastError: undefined as string | undefined, errors: 0 };
+  const st = { kind: opts.kind, chainId: opts.chainId, nextBlock: opts.fromBlock, lastOkAt: 0, lastError: undefined as string | undefined, errors: 0, emitted: 0 };
+  const pollOnce = async () => {
+    const head = await opts.client.getBlockNumber({ cacheTime: 0 }); // viem caches the head ~4 s; a stale head skips fresh logs
+    if (head < next) return 0;
+    const logs = (await opts.client.getContractEvents({ address: opts.address, abi: opts.abi, fromBlock: next, toBlock: head })) as unknown as RawLog[];
+    let n = 0;
+    for (const l of logs) {
+      const m = opts.map(l, { txHash: l.transactionHash, blockNumber: Number(l.blockNumber) });
+      if (m && hub.emit(m[0], opts.chainId, m[1], `${l.transactionHash}:${l.logIndex}`)) n++;
+    }
+    next = head + 1n;
+    return n;
+  };
   const poll = async () => {
     try {
       const n = await pollOnce();
@@ -249,6 +270,7 @@ export function watchEscrow(
       st.lastOkAt = Math.floor(Date.now() / 1000);
       st.lastError = undefined;
       st.errors = 0;
+      st.emitted += n;
       return n;
     } catch (e) {
       st.lastError = e instanceof Error ? e.message.split("\n")[0] : String(e);
@@ -256,36 +278,13 @@ export function watchEscrow(
       throw e;
     }
   };
-  const pollOnce = async () => {
-    const head = await opts.client.getBlockNumber({ cacheTime: 0 }); // viem caches the head ~4 s; a stale head skips fresh logs
-    if (head < next) return 0;
-    const logs = await opts.client.getContractEvents({ address: opts.escrow, abi: BILATERAL_ESCROW_ABI, fromBlock: next, toBlock: head });
-    let n = 0;
-    for (const l of logs) {
-      const a = (l as unknown as { args: Record<string, unknown>; eventName: string }).args;
-      const name = (l as unknown as { eventName: string }).eventName;
-      const key = `${l.transactionHash}:${l.logIndex}`;
-      const base = { settlementId: a.settlementId as Hex, escrow: opts.escrow, txHash: l.transactionHash, blockNumber: Number(l.blockNumber) };
-      const id =
-        name === "Funded"
-          ? hub.emit("settlement.funded", opts.chainId, { ...base, party: a.party }, key)
-          : name === "SettlementReceipt"
-            ? hub.emit("settlement.finalized", opts.chainId, { ...base, receiptHash: a.receiptHash }, key)
-            : name === "Refunded"
-              ? hub.emit("settlement.refunded", opts.chainId, base, key)
-              : undefined;
-      if (id) n++;
-    }
-    next = head + 1n;
-    return n;
-  };
   let timer: ReturnType<typeof setInterval> | undefined;
   return {
     poll,
     /** Watcher health: next block to scan, last successful poll (unix s), consecutive errors. */
     stats: () => ({ ...st, nextBlock: st.nextBlock.toString() }),
     start() {
-      timer ??= setInterval(() => void poll().catch((e) => console.error("webhook watcher", e)), opts.intervalMs ?? 4000);
+      timer ??= setInterval(() => void poll().catch((e) => console.error(`${opts.kind} watcher`, e)), opts.intervalMs ?? 4000);
       (timer as { unref?: () => void }).unref?.();
     },
     stop() {
@@ -293,4 +292,75 @@ export function watchEscrow(
       timer = undefined;
     },
   };
+}
+export type LogWatcher = ReturnType<typeof watchLogs>;
+
+type WatchOpts = { client: PublicClient; chainId: number; fromBlock: bigint; intervalMs?: number };
+
+/** T1 escrow logs -> settlement.funded / finalized / refunded. */
+export function watchEscrow(hub: WebhookHub, opts: WatchOpts & { escrow: Address }) {
+  return watchLogs(hub, {
+    ...opts,
+    kind: "escrow",
+    address: opts.escrow,
+    abi: BILATERAL_ESCROW_ABI as Abi,
+    map: (l, b) => {
+      const base = { settlementId: l.args.settlementId as Hex, escrow: opts.escrow, ...b };
+      if (l.eventName === "Funded") return ["settlement.funded", { ...base, party: l.args.party }];
+      if (l.eventName === "SettlementReceipt") return ["settlement.finalized", { ...base, receiptHash: l.args.receiptHash }];
+      if (l.eventName === "Refunded") return ["settlement.refunded", base];
+      return undefined;
+    },
+  });
+}
+
+export const SHIELDED_VAULT_EVENTS_ABI = parseAbi([
+  "event NewCommitment(bytes32 indexed commitment, uint256 indexed index, bytes encryptedOutput)",
+  "event NewNullifier(bytes32 indexed nullifier)",
+]);
+
+/**
+ * T3 vault logs -> shielded.commitment / shielded.nullifier. Only public on-chain values (commitment + leaf
+ * index, nullifier); the encrypted note is not forwarded, so a receiver learns nothing the chain does not show.
+ */
+export function watchVault(hub: WebhookHub, opts: WatchOpts & { vault: Address }) {
+  return watchLogs(hub, {
+    ...opts,
+    kind: "vault",
+    address: opts.vault,
+    abi: SHIELDED_VAULT_EVENTS_ABI,
+    map: (l, b) => {
+      const base = { vault: opts.vault, ...b };
+      if (l.eventName === "NewCommitment") return ["shielded.commitment", { ...base, commitment: l.args.commitment, index: Number(l.args.index) }];
+      if (l.eventName === "NewNullifier") return ["shielded.nullifier", { ...base, nullifier: l.args.nullifier }];
+      return undefined;
+    },
+  });
+}
+
+export const AGENT_ACCOUNT_EVENTS_ABI = parseAbi([
+  "event SessionGranted(address indexed agent, uint64 epoch, bytes32 indexed policyHash, uint48 validAfter, uint48 validUntil)",
+  "event SessionRevoked(address indexed agent, uint64 epoch)",
+  "event SessionExecuted(address indexed agent, bytes32 indexed policyHash, address indexed target, bytes4 selector)",
+]);
+
+/**
+ * AgentAccount logs -> session.granted / revoked / executed. Watches an explicit account list: filtering by
+ * topic alone would let any contract spoof session events.
+ */
+export function watchAgentAccounts(hub: WebhookHub, opts: WatchOpts & { accounts: Address[] }) {
+  return watchLogs(hub, {
+    ...opts,
+    kind: "agents",
+    address: opts.accounts,
+    abi: AGENT_ACCOUNT_EVENTS_ABI,
+    map: (l, b) => {
+      const base = { account: getAddress(l.address), agent: l.args.agent, ...b };
+      if (l.eventName === "SessionGranted")
+        return ["session.granted", { ...base, epoch: Number(l.args.epoch), policyHash: l.args.policyHash, validAfter: Number(l.args.validAfter), validUntil: Number(l.args.validUntil) }];
+      if (l.eventName === "SessionRevoked") return ["session.revoked", { ...base, epoch: Number(l.args.epoch) }];
+      if (l.eventName === "SessionExecuted") return ["session.executed", { ...base, policyHash: l.args.policyHash, target: l.args.target, selector: l.args.selector }];
+      return undefined;
+    },
+  });
 }

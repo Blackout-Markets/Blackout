@@ -25,7 +25,7 @@ async function readJson(file: string): Promise<Record<string, unknown> | undefin
   }
 }
 
-export async function receiptContracts(chainId: number): Promise<ReceiptContracts | undefined> {
+export async function receiptContracts(chainId: number): Promise<(ReceiptContracts & { vault?: Address }) | undefined> {
   const [t1, t3] = await Promise.all([readJson(`chain-${chainId}.json`), readJson(`shielded-chain-${chainId}.json`)]);
   if (!t1) return undefined;
   const blocks = [t1.deployBlock, t3?.deployBlock].filter((b): b is number => typeof b === "number");
@@ -34,6 +34,7 @@ export async function receiptContracts(chainId: number): Promise<ReceiptContract
     engine: t1.AgreementEngine as Address,
     proofRegistry: t3?.ProofRegistry as Address | undefined,
     proofCondition: t3?.ProofCondition as Address | undefined,
+    vault: t3?.ShieldedVault as Address | undefined,
     fromBlock: blocks.length ? BigInt(Math.min(...blocks)) : 0n,
   };
 }

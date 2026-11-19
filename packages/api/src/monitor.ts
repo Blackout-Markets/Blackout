@@ -114,13 +114,13 @@ export const codeCheck = (chainId: number, client: PublicClient, name: string, a
 
 /** Escrow log watcher keeps polling (webhooks for settlements depend on it). */
 export const watcherCheck = (
-  watcher: { stats: () => { chainId: number; lastOkAt: number; lastError?: string; errors: number; nextBlock: string } },
+  watcher: { stats: () => { kind?: string; chainId: number; lastOkAt: number; lastError?: string; errors: number; nextBlock: string } },
   maxSilenceSec = 120,
   now = () => Math.floor(Date.now() / 1000),
 ): Check => {
-  const { chainId } = watcher.stats();
+  const { chainId, kind } = watcher.stats();
   return {
-    name: `watcher:${chainId}`,
+    name: kind ? `watcher:${chainId}:${kind}` : `watcher:${chainId}`,
     severity: "warning",
     run: async () => {
       const s = watcher.stats();
