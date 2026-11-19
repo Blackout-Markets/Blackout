@@ -14,6 +14,7 @@
     "@blackout/market-data": "workspace:*",
     "@blackout/private-rfq": "workspace:*",
     "@blackout/schemas": "workspace:*",
+    "@blackout/shielded": "workspace:*",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
     "@tanstack/react-query": "^5.90.0",

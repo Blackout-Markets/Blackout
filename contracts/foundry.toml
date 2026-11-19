@@ -15,7 +15,7 @@ remappings = [
   "forge-std/=lib/forge-std/src/",
 ]
 # Deploy scripts write deployments/chain-<id>.json
-fs_permissions = [{ access = "read-write", path = "./deployments" }]
+fs_permissions = [{ access = "read-write", path = "./deployments" }, { access = "read", path = "./test/fixtures" }]
 
 [profile.default.fuzz]
 runs = 1024

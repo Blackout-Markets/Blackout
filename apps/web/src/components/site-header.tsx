@@ -4,6 +4,7 @@ import { ConnectWallet } from "./connect-wallet";
 const NAV = [
   ["Markets", "/markets"],
   ["Trade", "/trade"],
+  ["Vault", "/vault"],
   ["Agents", "/agents"],
   ["Proofs", "/proofs"],
   ["Developers", "/developers"],

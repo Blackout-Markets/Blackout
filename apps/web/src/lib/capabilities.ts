@@ -11,7 +11,7 @@ export const MILESTONES = [
   { id: "M0", name: "Foundation", status: "live" },
   { id: "M1", name: "T1 Settlement core", status: "next" },
   { id: "M2", name: "T2 Private market · Private Coordination", status: "next" },
-  { id: "M3", name: "T3 ZK shielded layer", status: "planned" },
+  { id: "M3", name: "T3 ZK shielded layer", status: "next" },
   { id: "M4", name: "T4 Proof gates & receipts", status: "planned" },
   { id: "M5", name: "T5 Agents · MCP · SDK · API", status: "planned" },
 ] as const;

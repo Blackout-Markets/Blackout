@@ -60,6 +60,7 @@ contracts/dependencies/
 contracts/broadcast/*/31337/
 contracts/broadcast/**/dry-run/
 contracts/deployments/chain-31337.json
+contracts/deployments/*-chain-31337.json
 
 # ── noir / zk ──────────────────────────────────
 circuits/**/target/
