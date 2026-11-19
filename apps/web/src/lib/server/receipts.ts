@@ -25,7 +25,7 @@ async function readJson(file: string): Promise<Record<string, unknown> | undefin
   }
 }
 
-export async function receiptContracts(chainId: number): Promise<(ReceiptContracts & { vault?: Address; timelock?: Address }) | undefined> {
+export async function receiptContracts(chainId: number): Promise<(ReceiptContracts & { vault?: Address; timelock?: Address; gate?: Address }) | undefined> {
   const [t1, t3, gov] = await Promise.all([
     readJson(`chain-${chainId}.json`),
     readJson(`shielded-chain-${chainId}.json`),
@@ -40,6 +40,7 @@ export async function receiptContracts(chainId: number): Promise<(ReceiptContrac
     proofCondition: t3?.ProofCondition as Address | undefined,
     vault: t3?.ShieldedVault as Address | undefined,
     timelock: gov?.TimelockController as Address | undefined,
+    gate: gov?.AdminGate as Address | undefined,
     fromBlock: blocks.length ? BigInt(Math.min(...blocks)) : 0n,
   };
 }

@@ -114,3 +114,11 @@ Health check `governance:<chain>` (severity `warning`): it is failing while any 
 RESOLVED when it is executed or cancelled. Every op is re-read from `getTimestamp(id)` (0 cancelled, 1 done),
 so a missed log cannot leave a stale entry. A queued change only degrades status (`/api/health` stays 200).
 The watcher's own liveness is `watcher:<chain>:timelock`.
+
+## GET /api/governance?chainId= (M7c)
+
+This endpoint is read-only and needs no key. It returns `{deployed:false}` when no governance json exists for
+the chain. Otherwise it returns the gate, timelock, guardian, `minDelay`, and for each managed contract its
+owner, `gated` and `pendingOwner`. It also returns `queue`: the scheduled ops still live per
+`getTimestamp(id) > 1`, each with `call` (decoded name), `contract`, `readyAt`, `ready` and `txHash`. The
+status page renders this as the Governance panel. An unknown chainId returns 400; an RPC failure returns 502.

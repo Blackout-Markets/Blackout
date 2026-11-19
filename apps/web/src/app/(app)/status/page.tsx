@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { PRIVACY_MODE_REQUIREMENTS, PrivacyMode } from "@blackout/schemas";
-import { robinhoodMainnet, robinhoodTestnet } from "@blackout/chains";
+import { localAnvil, robinhoodMainnet, robinhoodTestnet } from "@blackout/chains";
 import { PrivacyBadge } from "@/components/privacy-badge";
 import { LIVE_CAPABILITIES, MILESTONES } from "@/lib/capabilities";
 import { MARKETS, MARKETS_FETCHED_AT } from "@/lib/markets";
+import { GovernancePanel } from "./governance-panel";
 import { NetworkProbe } from "./network-probe";
 
 export const metadata: Metadata = { title: "System status" };
@@ -25,6 +26,17 @@ export default function StatusPage() {
             <NetworkProbe chainId={c.id} />
           </div>
         ))}
+      </section>
+
+      <section className="mt-10 rounded-lg border border-line">
+        <h2 className="border-b border-line bg-ink-900 px-5 py-3 font-mono text-xs uppercase tracking-wider text-fg-3">
+          Governance: guardian tightens instantly, everything else waits out the timelock
+        </h2>
+        <div className="divide-y divide-line">
+          {[robinhoodTestnet.id, localAnvil.id].map((id) => (
+            <GovernancePanel key={id} chainId={id} />
+          ))}
+        </div>
       </section>
 
       <section className="mt-10 rounded-lg border border-line">
