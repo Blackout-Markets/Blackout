@@ -84,6 +84,7 @@ contract BilateralEscrow is ReentrancyGuardTransient {
 
     /// @notice Open a deal and fund the caller's side in one transaction.
     function createAndFund(Terms calldata t) external returns (bytes32 id) {
+        // slither-disable-next-line reentrancy-no-eth (factory and registry are our immutable contracts)
         id = create(t);
         fund(id, t);
     }

@@ -153,6 +153,15 @@ contract AgentAccountTest is Base {
         u.callData = abi.encodeCall(AgentAccount.executeAsSession, (stranger, address(usdg), 0, ""));
         vm.prank(ep);
         assertEq(acct.validateUserOp(u, h, 0), ERC4337Utils.SIG_VALIDATION_FAILED);
+        // ops that would revert in execution fail validation, so a leaked key cannot burn the account's gas deposit
+        _expectRejected(u, h, abi.encodeCall(IERC20.approve, (address(escrow), 1_001e6)), 0, address(usdg)); // over per-call
+        _expectRejected(u, h, abi.encodeCall(IERC20.approve, (stranger, 1e6)), 0, address(usdg)); // recipient not granted
+        _expectRejected(u, h, abi.encodeCall(IERC20.transfer, (stranger, 1e6)), 0, address(usdg)); // selector not granted
+        _expectRejected(u, h, abi.encodeCall(IERC20.approve, (address(escrow), 1e6)), 1, address(usdg)); // native value
+        _expectRejected(u, h, abi.encodeCall(IERC20.approve, (address(escrow), 1e6)), 0, address(escrow)); // wrong target
+        u.callData = bytes.concat(AgentAccount.executeAsSession.selector, bytes32(uint256(uint160(agent))));
+        vm.prank(ep);
+        assertEq(acct.validateUserOp(u, h, 0), ERC4337Utils.SIG_VALIDATION_FAILED); // truncated calldata
         // owner-signed op may do anything
         (v, r, s) = vm.sign(rootKey, h);
         u.callData = abi.encodeCall(AgentAccount.execute, (agent, 0, ""));
@@ -164,5 +173,31 @@ contract AgentAccountTest is Base {
         u.signature = abi.encodePacked(r, s, v);
         vm.prank(ep);
         assertEq(acct.validateUserOp(u, h, 0), ERC4337Utils.SIG_VALIDATION_FAILED);
+    }
+
+    function _expectRejected(PackedUserOperation memory u, bytes32 h, bytes memory inner, uint256 value, address target)
+        internal
+    {
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(agentKey, h);
+        u.signature = abi.encodePacked(bytes1(0x01), r, s, v);
+        u.callData = abi.encodeCall(AgentAccount.executeAsSession, (agent, target, value, inner));
+        vm.prank(ep);
+        assertEq(acct.validateUserOp(u, h, 0), ERC4337Utils.SIG_VALIDATION_FAILED);
+    }
+
+    /// Daily cap is enforced at validation too: after spending 1000 today, a 600 approve is rejected pre-execution.
+    function test_erc4337RejectsOverDaily() public {
+        _agentCall(address(usdg), abi.encodeCall(IERC20.approve, (address(escrow), 1_000e6)));
+        bytes32 h = keccak256("op2");
+        PackedUserOperation memory u = _op("");
+        _expectRejected(u, h, abi.encodeCall(IERC20.approve, (address(escrow), 600e6)), 0, address(usdg));
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(agentKey, h);
+        u.signature = abi.encodePacked(bytes1(0x01), r, s, v);
+        u.callData = abi.encodeCall(
+            AgentAccount.executeAsSession,
+            (agent, address(usdg), 0, abi.encodeCall(IERC20.approve, (address(escrow), 500e6)))
+        );
+        vm.prank(ep);
+        assertTrue(acct.validateUserOp(u, h, 0) != ERC4337Utils.SIG_VALIDATION_FAILED);
     }
 }

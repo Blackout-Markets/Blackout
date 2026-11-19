@@ -52,7 +52,7 @@ contract CompositeCondition is ICondition {
     function explain(bytes32 agreementId, bytes calldata params) external view returns (bool met, uint256 bits) {
         _validate(params, 1);
         (uint8 op, uint8 k, Child[] memory cs) = _decode(params);
-        uint256 hits;
+        uint256 hits = 0;
         for (uint256 i; i < cs.length; ++i) {
             if (_child(agreementId, cs[i], 1)) {
                 bits |= 1 << i;
@@ -78,7 +78,7 @@ contract CompositeCondition is ICondition {
     function _eval(bytes32 id, bytes memory params, uint256 depth) internal view returns (bool) {
         (uint8 op, uint8 k, Child[] memory cs) = _decode(params);
         uint256 need = _need(op, k, cs.length);
-        uint256 hits;
+        uint256 hits = 0;
         for (uint256 i; i < cs.length; ++i) {
             if (_child(id, cs[i], depth)) {
                 if (++hits >= need) return true;

@@ -163,6 +163,7 @@ contract AgentAccount is Account, ReentrancyGuardTransient {
     function remainingToday(address agent, address token) external view returns (uint256 perCall, uint256 daily) {
         Spend memory sp = _spend[keccak256(abi.encode(agent, sessions[agent].epoch, token))];
         if (!sp.granted) return (0, 0);
+        // slither-disable-next-line incorrect-equality (day bucket id, not a balance)
         uint256 spent = sp.day == _today() ? sp.spent : 0;
         return (sp.perCall, sp.daily > spent ? sp.daily - spent : 0);
     }
@@ -190,37 +191,83 @@ contract AgentAccount is Account, ReentrancyGuardTransient {
             return ERC4337Utils.SIG_VALIDATION_FAILED;
         }
         address agent = abi.decode(cd[4:36], (address));
+        // slither-disable-next-line unused-return (err is checked; the third value is the bad-s detail)
         (address signer, ECDSA.RecoverError err,) = ECDSA.tryRecover(userOpHash, signature[1:]);
         Session memory s = sessions[agent];
         if (err != ECDSA.RecoverError.NoError || signer != agent || s.validUntil == 0) {
             return ERC4337Utils.SIG_VALIDATION_FAILED;
         }
+        // Reject ops that execution would revert anyway. Gas for a reverted op is still charged to this account,
+        // so without this a leaked session key could drain the account's ETH deposit with failing ops.
+        if (!_sessionOpAllowed(agent, s.epoch, cd)) return ERC4337Utils.SIG_VALIDATION_FAILED;
         return ERC4337Utils.packValidationData(true, s.validAfter, s.validUntil);
     }
 
     function _rawSignatureValidation(bytes32 hash, bytes calldata signature) internal view override returns (bool) {
+        // slither-disable-next-line unused-return (err is checked; the third value is the bad-s detail)
         (address signer, ECDSA.RecoverError err,) = ECDSA.tryRecover(hash, signature);
         return err == ECDSA.RecoverError.NoError && signer == owner;
     }
 
     // ── internals ──
 
-    /// @dev Any ERC-20 movement selector is checked against the session's token grants, whatever the target is.
-    function _checkTokenMove(address agent, uint64 epoch, address target, bytes4 sel, bytes calldata data) private {
-        address to;
-        uint256 amount;
+    /// @dev callData = executeAsSession(agent, target, value, data). Reads only this account's storage (ERC-7562).
+    function _sessionOpAllowed(address agent, uint64 epoch, bytes calldata cd) private view returns (bool) {
+        if (cd.length < 164) return false;
+        (, address target, uint256 value) = abi.decode(cd[4:100], (address, address, uint256));
+        if (value != 0) return false;
+        (bool ok, bytes calldata data) = _innerData(cd);
+        if (!ok) return false;
+        bytes4 sel = data.length >= 4 ? bytes4(data[:4]) : bytes4(0);
+        if (!_callAllowed[keccak256(abi.encode(agent, epoch, target, sel))]) return false;
+        return _withinCaps(agent, epoch, target, sel, data);
+    }
+
+    function _innerData(bytes calldata cd) private pure returns (bool, bytes calldata data) {
+        uint256 off = 4 + uint256(bytes32(cd[100:132]));
+        if (off + 32 > cd.length) return (false, cd[0:0]);
+        uint256 len = uint256(bytes32(cd[off:off + 32]));
+        if (off + 32 + len > cd.length) return (false, cd[0:0]);
+        return (true, cd[off + 32:off + 32 + len]);
+    }
+
+    function _withinCaps(address agent, uint64 epoch, address token, bytes4 sel, bytes calldata data)
+        private
+        view
+        returns (bool)
+    {
+        (bool isMove, address to, uint256 amount) = _tokenMoveOf(sel, data);
+        if (!isMove) return true;
+        Spend memory sp = _spend[keccak256(abi.encode(agent, epoch, token))];
+        if (!sp.granted || !_targetGranted[keccak256(abi.encode(agent, epoch, to))] || amount > sp.perCall) {
+            return false;
+        }
+        // slither-disable-next-line incorrect-equality (day bucket id, not a balance)
+        return (sp.day == _today() ? sp.spent : 0) + amount <= sp.daily;
+    }
+
+    function _tokenMoveOf(bytes4 sel, bytes calldata data) private pure returns (bool, address to, uint256 amount) {
+        if (data.length < 4) return (false, address(0), 0);
         if (sel == APPROVE || sel == TRANSFER || sel == INCREASE_ALLOWANCE) {
             (to, amount) = abi.decode(data[4:], (address, uint256));
         } else if (sel == TRANSFER_FROM) {
             (, to, amount) = abi.decode(data[4:], (address, address, uint256));
         } else {
-            return;
+            return (false, address(0), 0);
         }
+        return (true, to, amount);
+    }
+
+    /// @dev Any ERC-20 movement selector is checked against the session's token grants, whatever the target is.
+    function _checkTokenMove(address agent, uint64 epoch, address target, bytes4 sel, bytes calldata data) private {
+        (bool isMove, address to, uint256 amount) = _tokenMoveOf(sel, data);
+        if (!isMove) return;
         Spend storage sp = _spend[keccak256(abi.encode(agent, epoch, target))];
         if (!sp.granted) revert TokenNotGranted(target);
         if (!_targetGranted[keccak256(abi.encode(agent, epoch, to))]) revert RecipientNotGranted(to);
         if (amount > sp.perCall) revert OverPerCall(amount, sp.perCall);
         uint32 today = _today();
+        // slither-disable-next-line incorrect-equality (day bucket id, not a balance)
         uint256 total = (sp.day == today ? sp.spent : 0) + amount;
         if (total > sp.daily) revert OverDaily(total, sp.daily);
         sp.day = today;
@@ -229,6 +276,7 @@ contract AgentAccount is Account, ReentrancyGuardTransient {
 
     function _call(address target, uint256 value, bytes calldata data) private returns (bytes memory ret) {
         bool ok;
+        // slither-disable-next-line arbitrary-send-eth (owner-only; sessions are forced to value 0)
         (ok, ret) = target.call{value: value}(data);
         if (!ok) revert CallFailed(ret);
     }

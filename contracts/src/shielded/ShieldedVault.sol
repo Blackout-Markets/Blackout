@@ -108,7 +108,7 @@ contract ShieldedVault is Ownable2Step, ReentrancyGuardTransient {
         if (e.extAmount >= MAX_EXT_AMOUNT || e.extAmount <= -MAX_EXT_AMOUNT) revert InvalidExtAmount();
         if (nextIndex + 2 > 2 ** TREE_DEPTH) revert TreeFull();
 
-        uint256 publicAsset;
+        uint256 publicAsset = 0; // 0 = no public token leg
         if (e.extAmount == 0) {
             if (e.token != address(0)) revert InvalidToken();
         } else {

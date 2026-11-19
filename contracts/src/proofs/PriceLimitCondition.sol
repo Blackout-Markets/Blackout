@@ -56,6 +56,7 @@ contract PriceLimitCondition is ICondition {
         bytes32 proofId = registry.proofIdOf(PRICE_LIMIT, registry.publicSignalsHashOf(publicInputs));
         if (!registry.isValid(proofId)) revert NotAValidPriceLimitProof();
 
+        // slither-disable-next-line unused-return (only answer and updatedAt are used; round id is caller-chosen and bound to the proof)
         (, int256 answer,, uint256 updatedAt,) = feed.getRoundData(roundId);
         if (answer <= 0 || uint256(answer) != uint256(publicInputs[2])) revert PriceMismatch();
         if (updatedAt == 0 || updatedAt > block.timestamp || block.timestamp - updatedAt > maxAge) revert StaleRound();
