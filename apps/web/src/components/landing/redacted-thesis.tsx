@@ -31,12 +31,12 @@ export function RedactedThesis() {
 
   let k = 0;
   return (
-    <p ref={ref} className="display text-[clamp(2.2rem,4.6vw,4.4rem)] leading-[1.06] text-fg">
+    <p ref={ref} className="display min-w-0 text-[clamp(1.85rem,4.6vw,4.4rem)] leading-[1.08] text-fg">
       {SENTENCE.map((p, i) => {
         if (typeof p === "string") return <span key={i}>{p}</span>;
         const delay = 250 + k++ * 420;
         return (
-          <span key={i} className="relative whitespace-nowrap italic text-fg-2">
+          <span key={i} className="relative text-fg-2 sm:whitespace-nowrap">
             {p.secret}
             <span
               aria-hidden

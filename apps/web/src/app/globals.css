@@ -1,17 +1,18 @@
 @import "tailwindcss";
 
 /*
- * BLACKOUT tokens, v3.
- * Graphite black + paper white. One accent (celadon) reserved for state that is
- * actually verified/live. No purple, no glow, no blur, no decorative grids.
- * Type: Instrument Serif (display, wordmark) / IBM Plex Sans (body) / IBM Plex Mono (labels, data).
+ * BLACKOUT tokens, v5.
+ * Graphite + paper white. One accent (celadon, the colour of the mark) reserved for
+ * the brand mark and for state that is actually verified/live. No purple, no glow,
+ * no blur, no decorative grids.
+ * Type: Instrument Sans (display, wordmark) / IBM Plex Sans (body) / IBM Plex Mono (labels, data).
  */
 @theme {
-  --color-ink-950: #08090b; /* page */
-  --color-ink-925: #0c0d10; /* framed panels */
-  --color-ink-900: #111216;
-  --color-ink-850: #17181d;
-  --color-ink-800: #202228;
+  --color-ink-950: #0c0d10; /* page */
+  --color-ink-925: #111216; /* framed panels */
+  --color-ink-900: #16171b;
+  --color-ink-850: #1c1d22;
+  --color-ink-800: #25272d;
 
   --color-paper: #ecebe5;
   --color-fg: #ecebe5;
@@ -35,7 +36,7 @@
 
   --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-plex-mono), ui-monospace, "SFMono-Regular", monospace;
-  --font-display: var(--font-instrument-serif), ui-serif, Georgia, serif;
+  --font-display: var(--font-instrument-sans), ui-sans-serif, system-ui, sans-serif;
 }
 
 :root {
@@ -60,9 +61,9 @@ body {
 
 .display {
   font-family: var(--font-display);
-  font-weight: 400;
-  letter-spacing: -0.025em;
-  line-height: 0.95;
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  line-height: 1;
 }
 
 .label {

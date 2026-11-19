@@ -65,3 +65,6 @@ contracts/deployments/chain-31337.json
 circuits/**/target/
 circuits/**/proofs/
 *.vk.tmp
+
+# local design references / QA screenshots
+refs/

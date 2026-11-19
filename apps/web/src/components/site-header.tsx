@@ -10,25 +10,30 @@ const NAV = [
   ["Status", "/status"],
 ] as const;
 
-/** Wordmark: serif caps, a redaction bar struck through OUT. */
-export function Wordmark({ className = "" }: { className?: string }) {
+/** The mark: grooved ribbon with one half twist, celadon. Source: brand file BLACKOUTnoBG.png. */
+export function Mark({ size = 24, className = "" }: { size?: number; className?: string }) {
   return (
-    <span className={"inline-flex items-baseline gap-[0.06em] font-display leading-none tracking-[0.04em] " + className}>
-      BLACK
-      <span className="relative">
-        OUT
-        <span aria-hidden className="absolute left-[2%] right-[-4%] top-[0.06em] bottom-[-0.02em] bg-paper" />
-      </span>
+    // eslint-disable-next-line @next/next/no-img-element -- tiny static brand asset, no optimisation needed
+    <img src="/brand/blackout-mark-128.png" alt="" width={size} height={size} className={"shrink-0 " + className} />
+  );
+}
+
+/** Wordmark: the mark plus spaced caps, set in the display face. */
+export function Wordmark({ className = "", size = 24 }: { className?: string; size?: number }) {
+  return (
+    <span className={"inline-flex items-center gap-[0.6em] leading-none " + className}>
+      <Mark size={size} />
+      <span className="font-display font-medium tracking-[0.22em]">BLACKOUT</span>
     </span>
   );
 }
 
 export function SiteHeader() {
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-ink-950">
-      <div className="mx-auto flex h-16 max-w-[1440px] items-center gap-12 px-6 lg:px-10">
-        <Link href="/" aria-label="BLACKOUT home" className="text-[22px]">
-          <Wordmark />
+    <header className="sticky top-0 z-40 px-3 pt-3 lg:px-4">
+      <div className="mx-auto flex h-14 max-w-[1440px] items-center gap-10 rounded-[10px] border border-line-strong bg-ink-900 pl-4 pr-2 lg:pl-5">
+        <Link href="/" aria-label="BLACKOUT home" className="text-[14px] text-fg">
+          <Wordmark size={26} />
         </Link>
         <nav className="hidden items-center gap-7 text-[13px] text-fg-2 lg:flex">
           {NAV.map(([label, href]) => (
@@ -37,7 +42,11 @@ export function SiteHeader() {
             </Link>
           ))}
         </nav>
-        <div className="ml-auto">
+        <div className="ml-auto flex items-center gap-3">
+          <span className="hidden items-center gap-2 rounded-[6px] border border-line px-3 py-[7px] font-mono text-[11px] text-fg-2 md:inline-flex">
+            <span aria-hidden className="h-[6px] w-[6px] rounded-full bg-warn" />
+            Testnet 46630 · in build
+          </span>
           <ConnectWallet />
         </div>
       </div>

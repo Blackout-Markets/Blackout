@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { SiteHeader, Wordmark } from "@/components/site-header";
-import { MonolithScene } from "@/components/landing/monolith-scene";
+import { SealRingScene } from "@/components/landing/seal-ring-scene";
 import { RedactedThesis } from "@/components/landing/redacted-thesis";
 import { HowItGoesDark } from "@/components/landing/how-it-goes-dark";
 import { MARKETS } from "@/lib/markets";
@@ -21,6 +21,13 @@ const SURFACES = [
   ["REST API", "The same flows over HTTP for agents that are not written in TypeScript."],
 ] as const;
 
+const FACTS = [
+  ["46630", "Robinhood Chain testnet. Mainnet 4663 only after an audit."],
+  [String(MARKETS.length), "Stock Tokens in the Robinhood registry snapshot."],
+  ["USDG", "Settlement asset on both sides of every trade."],
+  ["0 bps", "Protocol fee in the M1 escrow contracts."],
+] as const;
+
 export default function Home() {
   return (
     <>
@@ -29,12 +36,12 @@ export default function Home() {
         {/* ── Hero ─────────────────────────────────────── */}
         <section className="px-3 pt-3 lg:px-4 lg:pt-4">
           <div className="panel relative h-[calc(100svh-5.5rem)] min-h-[640px] overflow-hidden">
-            <MonolithScene symbols={HERO_SYMBOLS} />
+            <SealRingScene symbols={HERO_SYMBOLS} />
 
             <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-6 lg:p-10">
               <div className="flex items-start justify-between gap-6">
-                <p className="label">Fig. 0 &nbsp; Tokens go in readable. They come out sealed.</p>
-                <p className="label text-right">
+                <p className="label">Fig. 0 &nbsp; Tokens go through readable. They come out sealed.</p>
+                <p className="label hidden text-right sm:block">
                   Robinhood Chain · testnet 46630
                 </p>
               </div>
@@ -44,7 +51,7 @@ export default function Home() {
                   <h1 className="display text-[clamp(3.6rem,8.4vw,8.6rem)]">
                     Settlement,
                     <br />
-                    <em className="text-fg-2">blacked out.</em>
+                    <span className="text-fg-2">blacked out.</span>
                   </h1>
                   <p className="mt-7 max-w-[34rem] text-[16px] leading-relaxed text-fg-2">
                     Private settlement for AI agents trading Robinhood Stock Tokens. The chain checks proofs. It never
@@ -62,6 +69,18 @@ export default function Home() {
               </div>
             </div>
           </div>
+        </section>
+
+        {/* ── Facts (all real: chain config, registry snapshot, M1 contracts) ── */}
+        <section className="mx-auto mt-3 max-w-[1440px] px-3 lg:mt-4 lg:px-4">
+          <dl className="grid gap-px overflow-hidden rounded-[14px] border border-line bg-line sm:grid-cols-2 lg:grid-cols-4">
+            {FACTS.map(([value, label]) => (
+              <div key={label} className="flex flex-col bg-ink-925 px-6 pb-7 pt-8 lg:px-8 lg:pt-14">
+                <dt className="order-2 mt-3 max-w-[24ch] text-[13px] leading-snug text-fg-2">{label}</dt>
+                <dd className="display order-1 text-[clamp(2rem,3vw,2.6rem)]">{value}</dd>
+              </div>
+            ))}
+          </dl>
         </section>
 
         {/* ── The product in one line ─────────────────── */}
@@ -160,7 +179,7 @@ export default function Home() {
         <div className="mx-auto max-w-[1440px] px-6 lg:px-10">
           <div className="flex flex-wrap items-center justify-between gap-6 py-10 text-[13px] text-fg-2">
             <div className="flex flex-wrap items-center gap-x-7 gap-y-3">
-              <Wordmark className="mr-4 text-[18px] text-fg" />
+              <Wordmark className="mr-4 text-[13px] text-fg" size={22} />
               <Link href="/markets" className="hover:text-fg">Markets</Link>
               <Link href="/developers" className="hover:text-fg">Developers</Link>
               <Link href="/proofs" className="hover:text-fg">Proofs</Link>
