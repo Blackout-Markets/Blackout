@@ -12,7 +12,7 @@ Status: M4a + M4b + M4c + M4d (proof registry, proof circuits, composite conditi
 | T3 ZK shielded layer              | M3        | circuits/transact, ShieldedVault, @blackout/shielded | live |
 | T4 Proof engine and receipts      | M4        | contracts/src/proofs, packages/proofs, packages/circuits, circuits/{funding,authorization,eligibility,price_limit}, /api/receipts, /receipts/[id] | in progress (M4a, M4b, M4c, M4d done) |
 | T5 Agents: ERC-4337, policy, MCP, SDK | M5    | contracts/src/agents, packages/agent-policy, packages/api (REST v1, webhooks, API keys, rate limit), packages/sdk, apps/web/api/v1, apps/mcp, apps/web (app)/agents + developers | done |
-| T6 Hardening: static analysis, deps, secrets | M6 | contracts/script/slither.sh, contracts/test/Invariants.t.sol, .github/workflows/ci.yml, docs/SECURITY_REVIEW.md, docs/OPERATIONS.md, contracts/script/preflight.sh, /api/health | done in repo (M6a-e); open: external audit, timelock, testnet run |
+| T6 Hardening: static analysis, deps, secrets | M6 | contracts/script/slither.sh, contracts/test/Invariants.t.sol, .github/workflows/ci.yml, docs/SECURITY_REVIEW.md, docs/OPERATIONS.md, contracts/script/preflight.sh, /api/health | done in repo (M6a-e); open: external audit, testnet run (timelock: M7a AdminGate) |
 
 ## Decisions so far
 

@@ -11,6 +11,7 @@ MAINNET=${1:-}
 CHAIN=$(cast chain-id --rpc-url "$RPC_URL")
 T1=deployments/chain-$CHAIN.json
 T3=deployments/shielded-chain-$CHAIN.json
+GOV=deployments/governance-chain-$CHAIN.json
 fail=0
 ok() { printf '  ok    %s\n' "$1"; }
 bad() { printf '  FAIL  %s\n' "$1"; fail=1; }
@@ -41,6 +42,7 @@ done
 check_owner() { # file contractName
   local a want own pend
   a=$(get "$1" "$2"); want=$(get "$1" owner | lc)
+  [ -f "$GOV" ] && want=$(get "$GOV" AdminGate | lc) # governance installed: the gate must own it
   [ -n "$a" ] || return 0
   own=$(call "$a" 'owner()(address)' | lc); pend=$(call "$a" 'pendingOwner()(address)' | lc)
   [ "$own" = "$want" ] && ok "$2 owner = recorded owner" || bad "$2 owner $own != recorded $want"
@@ -51,6 +53,22 @@ check_owner() { # file contractName
 }
 check_owner "$T1" SettlementFactory
 [ -f "$T3" ] && { check_owner "$T3" ShieldedVault; check_owner "$T3" ProofRegistry; }
+if [ -f "$GOV" ]; then
+  G=$(get "$GOV" AdminGate); TL=$(get "$GOV" TimelockController)
+  for n in AdminGate TimelockController; do
+    [ "$(cast code "$(get "$GOV" $n)" --rpc-url "$RPC_URL")" != "0x" ] && ok "$n has code" || bad "$n has no code"
+  done
+  [ "$(call "$G" 'timelock()(address)' | lc)" = "$(echo "$TL" | lc)" ] && ok "gate.timelock wired" || bad "gate.timelock != $TL"
+  [ "$(call "$G" 'guardian()(address)' | lc)" = "$(get "$GOV" guardian | lc)" ] && ok "gate.guardian wired" || bad "gate.guardian mismatch"
+  d=$(call "$TL" 'getMinDelay()(uint256)' | awk '{print $1}')
+  [ "$d" = "$(get "$GOV" minDelay)" ] && ok "timelock delay $d s" || bad "timelock delay $d != recorded"
+  if [ "$MAINNET" = --mainnet ]; then
+    [ "$d" -ge 86400 ] 2>/dev/null && ok "timelock delay >= 1 day" || bad "timelock delay $d < 1 day"
+    [ "$(cast code "$(get "$GOV" guardian)" --rpc-url "$RPC_URL")" != "0x" ] && ok "guardian is a contract" || bad "guardian is an EOA"
+  fi
+elif [ "$MAINNET" = --mainnet ]; then
+  bad "no $GOV: owner changes are not timelocked"
+fi
 if [ "$MAINNET" = --mainnet ] && [ -f "$T3" ]; then
   t=$(get "$T3" testToken)
   [ -z "$t" ] || [ "$t" = 0x0000000000000000000000000000000000000000 ] && ok "no test token" || bad "test token $t deployed"

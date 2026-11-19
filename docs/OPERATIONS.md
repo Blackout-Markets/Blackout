@@ -18,6 +18,29 @@ lever below stops new exposure. None of them moves or freezes user funds.
 | Disable a proof type | `ProofRegistry.setProofTypeActive(type, false)` | no new proofs of that type recorded | rebind the verifier (binding is permanent) |
 | Kill an agent session | `AgentAccount.revokeSession(agent)` (account owner) | epoch bump, every outstanding session op fails | need the platform; the user's own key does it |
 
+## Governance: AdminGate + timelock (M7a)
+
+`script/DeployGovernance.s.sol` deploys an OpenZeppelin `TimelockController` with the Safe as both proposer and
+executor and no admin, plus `AdminGate` (`contracts/src/governance/AdminGate.sol`). The gate then becomes the
+single owner of SettlementFactory, ShieldedVault and ProofRegistry. Owner power is split by direction:
+
+| Direction | Who | Delay | Calls |
+|---|---|---|---|
+| Tighten | guardian (Safe) | none | `delistModule`, `delistAsset`, `delistCondition`, `lowerDepositCap` (strictly lower), `disableProofType` |
+| Anything else | timelock only | `MIN_DELAY` (default 2 days, at least 1 day off-local) | `AdminGate.execute(target, data)`: listing, raising caps, re-enabling, `transferOwnership` |
+
+Incident levers stay instant. Anything that adds exposure is visible on chain for the whole delay before it can
+run, so users can exit. The timelock has no admin, which means a change to the delay itself also goes through
+the delay. To loosen, the Safe calls `schedule(gate, 0, execute(...), 0, salt, delay)` on the timelock, waits,
+then calls `execute` with the same arguments.
+
+Handover. If the deployer still owns the contracts (local, testnet), the script hands ownership to the gate in
+the same run. If a Safe already owns them, the Safe calls `transferOwnership(gate)` on each of the three
+contracts and then anyone calls `gate.accept(contract)`. `preflight.sh` reads
+`deployments/governance-chain-<id>.json` and requires the gate as owner, the timelock and guardian wired, and
+the recorded delay. With `--mainnet` it also requires a delay of at least 1 day and a contract guardian, and it
+FAILS when governance is missing.
+
 ## Incident response
 
 Severity follows `/api/health`. A `critical` check is user-visible, and its alert pages someone. A `warning`
@@ -33,10 +56,10 @@ is degraded service.
    (a) Switch RPC (the fallback is configured in `@blackout/chains`). Restart the web process after any
        deployments change.
    (b) Fix the deployments json. Run `script/preflight.sh`. Restart.
-   (c) Pull the levers above in this order, all from the Safe:
-       1. vault deposit caps to 0;
-       2. `setModule(false)` on the affected module;
-       3. `setProofTypeActive(false)`.
+   (c) Pull the levers above in this order, all from the Safe through the gate (instant):
+       1. `lowerDepositCap(token, 0)`;
+       2. `delistModule` on the affected module;
+       3. `disableProofType`.
        Post a status notice telling users to refund or withdraw through the app. The frontend can also hide
        entry points, but the contracts remain callable directly.
 4. Recover. A contract bug means redeploying with new addresses. There is no upgrade. Users exit the old
@@ -66,8 +89,9 @@ Preconditions:
 6. Commit the deployments json, deploy the web app, and confirm `GET /api/health` is 200 with every check ok.
 7. Do a small real settlement and a shielded deposit/withdraw. Check the receipt at `/receipts/<id>`.
 
-Gap to close before step 2: a timelock in front of the Safe for cap and verifier changes (SECURITY_REVIEW
-"Known limits"). It is not built yet.
+2b. `GUARDIAN=<safe> MIN_DELAY=172800 forge script script/DeployGovernance.s.sol …`. The Safe hands
+    ownership to the gate (see Governance). Do this before step 3, so the Safe accepts ownership and then
+    passes it on to the gate.
 
 ## Launch checklist
 
@@ -75,6 +99,7 @@ Gap to close before step 2: a timelock in front of the Safe for cap and verifier
 - [ ] SECURITY_REVIEW: no open finding above informational
 - [ ] CI green on the release commit (fmt, forge with invariants, slither, gitleaks, pnpm audit, build)
 - [ ] Testnet run ≥ 2 weeks, no unresolved critical alert
+- [ ] AdminGate + timelock deployed; the gate owns all three contracts; a timelocked cap raise was rehearsed on testnet
 - [ ] Owner Safe set up; signers tested a dry-run `setDepositCap` on testnet
 - [ ] `preflight.sh --mainnet` PASSED (paste output into the release notes)
 - [ ] Contracts verified on the explorer

@@ -50,7 +50,7 @@ Revisit when wagmi connectors bump these; the ignore list must shrink, never gro
 ## Known limits and trust assumptions (carry into the audit scope)
 
 - Owner keys: AgentAccount owner, ProofRegistry admin, ShieldedVault owner are single EOAs on testnet. Mainnet: multisig
-  plus timelock for anything that changes verifiers or caps.
+  plus timelock for anything that changes verifiers or caps. Built in M7a: AdminGate + TimelockController (docs/OPERATIONS.md "Governance"); tighten instant, loosen delayed.
 - Generated verifiers (UltraHonk) and Noir circuits are trusted as generated; circuit soundness is out of scope here.
 - REST v1 state (webhooks, rate limits, idempotency) is in memory; horizontal scaling needs a shared store.
 - Session caps assume USDG = 1 USD.
