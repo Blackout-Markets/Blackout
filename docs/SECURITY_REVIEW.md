@@ -7,9 +7,9 @@ This is an internal pass, not an audit. Mainnet needs an external audit of every
 
 | check | command | result (2026-11-19) |
 |---|---|---|
-| forge tests (incl. real UltraHonk proofs) | `pnpm contracts:test` | 67 passed |
+| forge tests (incl. real UltraHonk proofs, invariants) | `pnpm contracts:test` | 69 passed |
 | Slither 0.11, High/Medium/Low detectors | `pnpm contracts:slither` | 0 open findings (50 contracts, 59 detectors) |
-| dependency advisories (prod) | `pnpm audit` | 0 open, 4 triaged (below) |
+| dependency advisories (prod) | `pnpm run audit` | 0 open, 4 triaged (below) |
 | secrets in git history | `gitleaks detect` | no leaks (all commits) |
 
 `contracts/script/slither.sh` swaps the generated UltraHonk verifiers for their `IVerifier` interface because Slither
@@ -55,3 +55,23 @@ Revisit when wagmi connectors bump these; the ignore list must shrink, never gro
 - REST v1 state (webhooks, rate limits, idempotency) is in memory; horizontal scaling needs a shared store.
 - Session caps assume USDG = 1 USD.
 - The ERC-4337 path is unit-tested against a pranked EntryPoint, not yet through a live bundler.
+
+## Invariants (M6b, `contracts/test/Invariants.t.sol`)
+
+Stateful fuzzing with handlers; default profile 256 runs x 64 calls, `ci` profile 512 x 128.
+
+| suite | handler actions | invariants |
+|---|---|---|
+| EscrowInvariants | create / createAndFund, fund (either side), cancel, refund, time warp | escrow holds exactly the deposits of open deals; USDG and NVDA conserved across buyer, seller, escrow; escrow `closed` <=> registry terminal status; `isFinal` only for Settled |
+| AgentInvariants | session approve (granted and foreign spender, 0..2x daily), transfer, native value, time warp | no successful move breaks per-call, per-UTC-day or recipient rules; no allowance to a foreign spender; no token or ETH leaves the account; `remainingToday` within caps |
+
+Both suites have an `afterInvariant` non-vacuity check (handlers swallow reverts, so a run that never succeeds
+would otherwise pass). Mutation check: lifting the daily cap to 2x, or dropping the seller refund in
+`_returnDeposits`, each makes the matching invariant fail.
+
+## CI
+
+`.github/workflows/ci.yml`: web (audit, lint, typecheck, test, build), contracts (`forge fmt --check`, sizes,
+`FOUNDRY_PROFILE=ci forge test`), slither (`contracts/script/slither.sh`, fails on Medium+), secrets (gitleaks).
+`forge fmt --check` had been failing since M3 on the generated `TransactVerifier.sol` plus two hand-written files;
+generated verifiers are now in `[fmt].ignore`.

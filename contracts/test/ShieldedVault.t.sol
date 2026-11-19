@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.30;
 
-import {HonkVerifier} from "../src/shielded/TransactVerifier.sol";
 import {ShieldedVault} from "../src/shielded/ShieldedVault.sol";
+import {HonkVerifier} from "../src/shielded/TransactVerifier.sol";
 import {MockToken} from "./mocks/MockToken.sol";
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
-import {Test, Vm} from "forge-std/Test.sol";
 import {stdJson} from "forge-std/StdJson.sol";
+import {Test, Vm} from "forge-std/Test.sol";
 
 /// @dev Replays real UltraHonk proofs from test/fixtures/shielded.json (packages/shielded/scripts/fixtures.ts)
 ///      against the generated verifier. The vault and token sit at the addresses the proofs were bound to.
@@ -63,7 +63,11 @@ contract ShieldedVaultTest is Test {
     }
 
     /// external so calldata slicing can decode a fixture call
-    function decode(bytes calldata data) external pure returns (ShieldedVault.Proof memory, ShieldedVault.ExtData memory) {
+    function decode(bytes calldata data)
+        external
+        pure
+        returns (ShieldedVault.Proof memory, ShieldedVault.ExtData memory)
+    {
         return abi.decode(data[4:], (ShieldedVault.Proof, ShieldedVault.ExtData));
     }
 

@@ -22,8 +22,7 @@ contract ShieldedVault is Ownable2Step, ReentrancyGuardTransient {
     using SafeERC20 for IERC20;
     using ExactTransfer for IERC20;
 
-    uint256 public constant FIELD_SIZE =
-        21888242871839275222246405745257275088548364400416034343698204186575808495617;
+    uint256 public constant FIELD_SIZE = 21888242871839275222246405745257275088548364400416034343698204186575808495617;
     uint256 public constant TREE_DEPTH = 20;
     uint256 public constant ROOT_HISTORY_SIZE = 64;
     int256 public constant MAX_EXT_AMOUNT = 2 ** 127;
