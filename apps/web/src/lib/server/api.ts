@@ -1,4 +1,4 @@
-import { createApi, watchEscrow, WebhookHub } from "@blackout/api";
+import { alertWebhook, codeCheck, createApi, Monitor, rpcCheck, watchEscrow, watcherCheck, webhookCheck, WebhookHub, type Check } from "@blackout/api";
 import { DEFAULT_CHAIN, localAnvil, robinhoodTestnet } from "@blackout/chains";
 import { canonicalMarkets } from "@blackout/market-data";
 import { clientFor, lookupReceipt, receiptContracts } from "./receipts";
@@ -18,8 +18,10 @@ function apiKeys(): Record<string, string> | undefined {
   return Object.keys(out).length ? out : undefined;
 }
 
-/** One hub per server process (kept on globalThis across dev HMR). In memory: subscriptions reset on restart. */
-const g = globalThis as { __blackoutHub?: WebhookHub };
+/** One hub + monitor per server process (kept on globalThis across dev HMR). In memory: subscriptions reset on restart. */
+const g = globalThis as { __blackoutHub?: WebhookHub; __blackoutMonitor?: Monitor };
+/** Filled as deployments are discovered; the monitor reads the same array. */
+const checks: Check[] = [];
 export const webhookHub = (g.__blackoutHub ??= (() => {
   const hub = new WebhookHub({ allowInsecure: process.env.NODE_ENV !== "production" });
   hub.start();
@@ -29,12 +31,32 @@ export const webhookHub = (g.__blackoutHub ??= (() => {
       .then(async (c) => {
         const client = clientFor(chainId);
         if (!c?.escrow || !client) return;
+        checks.push(rpcCheck(chainId, client, Number(process.env.BLACKOUT_MAX_HEAD_AGE_SEC ?? 120)));
+        for (const [name, addr] of Object.entries({ escrow: c.escrow, engine: c.engine, proofRegistry: c.proofRegistry }))
+          if (addr) checks.push(codeCheck(chainId, client, name, addr));
         const head = await client.getBlockNumber();
-        watchEscrow(hub, { client, escrow: c.escrow, chainId, fromBlock: head + 1n }).start();
+        const w = watchEscrow(hub, { client, escrow: c.escrow, chainId, fromBlock: head + 1n });
+        w.start();
+        checks.push(watcherCheck(w));
       })
       .catch(() => undefined);
   }
+  checks.push(webhookCheck(hub));
   return hub;
+})());
+
+/**
+ * Health + alerting (M6c). GET /api/health serves the snapshot; transitions go to BLACKOUT_ALERT_WEBHOOK_URL
+ * (Slack/Discord incoming webhook) when set, otherwise to the server log.
+ */
+export const monitor = (g.__blackoutMonitor ??= (() => {
+  const url = process.env.BLACKOUT_ALERT_WEBHOOK_URL?.trim();
+  const m = new Monitor({
+    checks,
+    onAlert: url ? alertWebhook(url) : (a) => console.warn(`[alert] ${a.state} ${a.severity} ${a.check}: ${a.detail}`),
+  });
+  m.start(Number(process.env.BLACKOUT_MONITOR_INTERVAL_MS ?? 30_000));
+  return m;
 })());
 
 /** REST v1 handler (packages/api). Same relay and deployment lookup as the web app; no keys held server-side. */

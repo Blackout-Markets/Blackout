@@ -79,3 +79,16 @@ Delivery: `POST` JSON `{ id, type, createdAt, chainId, data }`. `data` carries i
 Headers: `blackout-webhook-id` (stable across retries; dedupe on it) and `blackout-signature: t=<unix>,v1=<hex HMAC-SHA256(secret, id + "." + t + "." + body)>`. Verify with `verifyWebhook` from `@blackout/sdk` (5 min tolerance, constant-time compare). Non-2xx or timeout (5 s) retries after 10 s, 1 min, 5 min, 30 min, then `failed`. Production accepts only https on public hosts; redirects are not followed.
 
 Limits: subscriptions, queue and dedupe set live in server memory (restart clears them); at most 10 subscriptions per key.
+
+## Health and alerting (M6c)
+
+`GET /api/health` (no auth, `cache-control: no-store`) returns `{status, checkedAt, checks[]}`; HTTP 503 when any critical check is firing, so uptime probes can hit it directly. `?fresh=1` re-evaluates instead of serving the last snapshot. Payloads carry names, counts and addresses only, never webhook secrets or event bodies.
+
+| Check | Severity | Fails when |
+|---|---|---|
+| `rpc:<chain>` | critical | RPC unreachable or head older than `BLACKOUT_MAX_HEAD_AGE_SEC` (default 120) |
+| `code:<chain>:escrow/engine/proofRegistry` | critical | deployed address has no bytecode (wrong chain, stale deployments json) |
+| `watcher:<chain>` | warning | escrow log poller erroring |
+| `webhooks` | warning | deliveries failed or pending too long |
+
+A check alerts only after consecutive failures (anti-flap), fires once and resolves once. Transitions POST `{text, content, alert}` to `BLACKOUT_ALERT_WEBHOOK_URL` (Slack- and Discord-compatible), else go to the server log. Interval: `BLACKOUT_MONITOR_INTERVAL_MS` (default 30000). State is in-memory per process; addresses are read from `contracts/deployments` at process start, so restart after a redeploy.

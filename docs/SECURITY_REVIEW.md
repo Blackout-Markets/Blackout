@@ -69,6 +69,10 @@ Both suites have an `afterInvariant` non-vacuity check (handlers swallow reverts
 would otherwise pass). Mutation check: lifting the daily cap to 2x, or dropping the seller refund in
 `_returnDeposits`, each makes the matching invariant fail.
 
+## Monitoring (M6c)
+
+`/api/health` + alert webhook cover RPC liveness/head age, bytecode at deployed addresses, the escrow log watcher and webhook delivery backlog; see API_SPEC "Health and alerting". Verified live on anvil: stale `shielded-chain-31337.json` flagged (proofRegistry has no code), killing anvil fired rpc/code alerts, restart resolved them once.
+
 ## CI
 
 `.github/workflows/ci.yml`: web (audit, lint, typecheck, test, build), contracts (`forge fmt --check`, sizes,

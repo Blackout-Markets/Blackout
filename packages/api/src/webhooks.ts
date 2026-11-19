@@ -157,6 +157,21 @@ export class WebhookHub {
     (this.timer as { unref?: () => void }).unref?.();
   }
 
+  /** Queue health for monitoring (no secrets, no payloads). */
+  stats() {
+    const t = this.now();
+    let pending = 0, delivered = 0, failed = 0, oldestPendingSec = 0;
+    for (const d of this.queue) {
+      if (d.status === "pending") {
+        pending++;
+        const ev = this.events.get(d.eventId);
+        if (ev) oldestPendingSec = Math.max(oldestPendingSec, t - ev.createdAt);
+      } else if (d.status === "delivered") delivered++;
+      else failed++;
+    }
+    return { subscriptions: this.subs.size, pending, delivered, failed, oldestPendingSec };
+  }
+
   stop() {
     if (this.timer) clearInterval(this.timer);
     this.timer = undefined;
@@ -226,7 +241,22 @@ export function watchEscrow(
   opts: { client: PublicClient; escrow: Address; chainId: number; fromBlock: bigint; intervalMs?: number },
 ) {
   let next = opts.fromBlock;
+  const st = { chainId: opts.chainId, escrow: opts.escrow, nextBlock: opts.fromBlock, lastOkAt: 0, lastError: undefined as string | undefined, errors: 0 };
   const poll = async () => {
+    try {
+      const n = await pollOnce();
+      st.nextBlock = next;
+      st.lastOkAt = Math.floor(Date.now() / 1000);
+      st.lastError = undefined;
+      st.errors = 0;
+      return n;
+    } catch (e) {
+      st.lastError = e instanceof Error ? e.message.split("\n")[0] : String(e);
+      st.errors++;
+      throw e;
+    }
+  };
+  const pollOnce = async () => {
     const head = await opts.client.getBlockNumber({ cacheTime: 0 }); // viem caches the head ~4 s; a stale head skips fresh logs
     if (head < next) return 0;
     const logs = await opts.client.getContractEvents({ address: opts.escrow, abi: BILATERAL_ESCROW_ABI, fromBlock: next, toBlock: head });
@@ -252,6 +282,8 @@ export function watchEscrow(
   let timer: ReturnType<typeof setInterval> | undefined;
   return {
     poll,
+    /** Watcher health: next block to scan, last successful poll (unix s), consecutive errors. */
+    stats: () => ({ ...st, nextBlock: st.nextBlock.toString() }),
     start() {
       timer ??= setInterval(() => void poll().catch((e) => console.error("webhook watcher", e)), opts.intervalMs ?? 4000);
       (timer as { unref?: () => void }).unref?.();

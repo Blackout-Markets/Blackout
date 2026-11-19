@@ -31,6 +31,7 @@ import {
 
 import { WebhookError, type WebhookHub } from "./webhooks";
 
+export * from "./monitor";
 export * from "./webhooks";
 export const API_VERSION = "v1";
 
