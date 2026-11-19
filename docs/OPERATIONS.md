@@ -1,0 +1,86 @@
+# BLACKOUT operations: incident response, mainnet plan, launch checklist
+
+Brief §32 Phase 6. This page states what the contracts can and cannot do in an incident. It does not assume
+levers that do not exist.
+
+## What the owner can actually do
+
+None of the contracts has a pause, an upgrade path or an admin withdraw (brief §7.2). Funds already in an escrow
+or in the vault can only leave through the user paths: settle, refund after deadline, shielded withdraw. Every
+lever below stops new exposure. None of them moves or freezes user funds.
+
+| Lever | Call (owner) | Effect | Does not |
+|---|---|---|---|
+| Stop new settlements on a module | `SettlementFactory.setModule(escrow or engine, false)` | factory refuses new deals through it | touch open deals; refunds still work |
+| Delist an asset | `SettlementFactory.setAsset(token, false)` | no new deals in that token | affect existing deals |
+| Delist a condition | `SettlementFactory.setCondition(cond, false)` | no new agreements using it | change conditions already bound |
+| Stop vault deposits | `ShieldedVault.setDepositCap(token, 0)` | deposits of that token revert | block transfers or withdrawals |
+| Disable a proof type | `ProofRegistry.setProofTypeActive(type, false)` | no new proofs of that type recorded | rebind the verifier (binding is permanent) |
+| Kill an agent session | `AgentAccount.revokeSession(agent)` (account owner) | epoch bump, every outstanding session op fails | need the platform; the user's own key does it |
+
+## Incident response
+
+Severity follows `/api/health`. A `critical` check is user-visible, and its alert pages someone. A `warning`
+is degraded service.
+
+1. Detect. The alert arrives at `BLACKOUT_ALERT_WEBHOOK_URL` (API_SPEC "Health and alerting"), or someone
+   reports it to the security contact (TBD: there is no SECURITY.md yet; see launch checklist).
+2. Triage within 30 minutes. Decide which case it is:
+   (a) infra: RPC down, stale head, watcher or webhook backlog;
+   (b) wrong deployment: a `code:` check is failing;
+   (c) contract or circuit bug, or active exploit.
+3. Contain:
+   (a) Switch RPC (the fallback is configured in `@blackout/chains`). Restart the web process after any
+       deployments change.
+   (b) Fix the deployments json. Run `script/preflight.sh`. Restart.
+   (c) Pull the levers above in this order, all from the Safe:
+       1. vault deposit caps to 0;
+       2. `setModule(false)` on the affected module;
+       3. `setProofTypeActive(false)`.
+       Post a status notice telling users to refund or withdraw through the app. The frontend can also hide
+       entry points, but the contracts remain callable directly.
+4. Recover. A contract bug means redeploying with new addresses. There is no upgrade. Users exit the old
+   contracts themselves through the normal paths. Keep the old addresses in deployments history and the
+   receipt lookup so old receipts still verify.
+5. Post-mortem within 7 days. Add the regression as a forge test or invariant. Update SECURITY_REVIEW.
+
+Key compromise. If the owner Safe has fewer signers left than its threshold, the attacker's power is the levers
+table: halting new activity or raising caps. They cannot take funds. Rotate with `transferOwnership` plus
+`acceptOwnership` (Ownable2Step) from the Safe. A compromised agent key: the account owner calls `revokeSession`.
+
+## Mainnet deployment plan
+
+Preconditions:
+- External audit of contracts and circuits, with its report id in `AUDIT_REF`.
+- Every finding closed or accepted in SECURITY_REVIEW.
+- Testnet (46630) running for at least 2 weeks with monitoring live.
+
+1. Owner: a Safe, at least 2-of-3, signers on hardware wallets. The deploy scripts refuse an EOA owner on
+   mainnet (`OWNER must be a Safe`).
+2. Deploy from a fresh deployer key that has no other role:
+   `I_UNDERSTAND_MAINNET=yes AUDIT_REF=<id> OWNER=<safe> ASSETS=… forge script script/DeployT1.s.sol …`,
+   then the same for `DeployShielded.s.sol` with `CAPS`. Start the caps low and raise them in steps.
+3. From the Safe, `acceptOwnership()` on SettlementFactory, ShieldedVault and ProofRegistry.
+4. Verify the source on the explorer: `forge verify-contract`. See the `evm-contract-deploy-verify` workflow.
+5. `RPC_URL=<mainnet> ./script/preflight.sh --mainnet` must pass.
+6. Commit the deployments json, deploy the web app, and confirm `GET /api/health` is 200 with every check ok.
+7. Do a small real settlement and a shielded deposit/withdraw. Check the receipt at `/receipts/<id>`.
+
+Gap to close before step 2: a timelock in front of the Safe for cap and verifier changes (SECURITY_REVIEW
+"Known limits"). It is not built yet.
+
+## Launch checklist
+
+- [ ] Audit report published; `AUDIT_REF` set
+- [ ] SECURITY_REVIEW: no open finding above informational
+- [ ] CI green on the release commit (fmt, forge with invariants, slither, gitleaks, pnpm audit, build)
+- [ ] Testnet run ≥ 2 weeks, no unresolved critical alert
+- [ ] Owner Safe set up; signers tested a dry-run `setDepositCap` on testnet
+- [ ] `preflight.sh --mainnet` PASSED (paste output into the release notes)
+- [ ] Contracts verified on the explorer
+- [ ] `BLACKOUT_ALERT_WEBHOOK_URL` routes to an on-call channel; a test alert was received
+- [ ] `BLACKOUT_WATCH_ACCOUNTS` set for platform-operated agent accounts
+- [ ] API keys rotated (`BLACKOUT_API_KEYS`); no anvil or test key in any env
+- [ ] SECURITY.md with a monitored security contact
+- [ ] Status page and user exit instructions (refund / withdraw) drafted
+- [ ] Privacy wording matches what shipped (ARCHITECTURE "Decisions": "BLACKOUT Mode" only with all of brief §15)

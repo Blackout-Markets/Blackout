@@ -364,3 +364,38 @@ contract AgreementEngineTest is Base {
         engine.create(_agreement(cs));
     }
 }
+
+/// docs/OPERATIONS.md levers: delisting stops NEW exposure only; open deals still settle or refund.
+contract IncidentLeversTest is Base {
+    function test_delistStopsNewDealsButNotExits() public {
+        BilateralEscrow.Terms memory a = _terms(1_000e6, 1e18);
+        BilateralEscrow.Terms memory b = _terms(2_000e6, 2e18);
+        b.salt = bytes32(uint256(1));
+        vm.startPrank(buyer);
+        bytes32 idA = escrow.createAndFund(a);
+        bytes32 idB = escrow.createAndFund(b);
+        vm.stopPrank();
+
+        vm.startPrank(owner);
+        factory.setModule(address(escrow), false);
+        factory.setAsset(address(nvda), false);
+        vm.stopPrank();
+
+        BilateralEscrow.Terms memory c = _terms(1e6, 1);
+        c.salt = bytes32(uint256(2));
+        vm.prank(buyer);
+        vm.expectRevert(SettlementFactory.NotModule.selector);
+        escrow.createAndFund(c);
+
+        vm.prank(seller); // open deal A still settles atomically
+        escrow.fund(idA, a);
+        assertEq(uint8(registry.statusOf(idA)), uint8(Status.Settled));
+        assertEq(nvda.balanceOf(buyer), 1e18);
+
+        vm.warp(b.deadline + 1); // open deal B still refunds
+        vm.prank(stranger);
+        escrow.refund(idB, b);
+        assertEq(uint8(registry.statusOf(idB)), uint8(Status.Refunded));
+        assertEq(usdg.balanceOf(buyer), 1_000_000e6 - 1_000e6);
+    }
+}
