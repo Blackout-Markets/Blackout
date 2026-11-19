@@ -12,6 +12,7 @@
   "dependencies": {
     "@blackout/chains": "workspace:*",
     "@blackout/market-data": "workspace:*",
+    "@blackout/private-rfq": "workspace:*",
     "@blackout/schemas": "workspace:*",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
