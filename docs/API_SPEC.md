@@ -54,3 +54,28 @@ owner-signed policy through the 11.2 engine -> simulate -> risk summary -> act. 
 `idempotencyKey` replays the first result. Funds move only via `AgentAccount.executeAsSession`; the agent key
 holds gas only. Tools from 11.3 outside v1 return `NOT_IN_V1` with a reason. `submit_quote` is dry-run only.
 Demo: anvil + DeployT1, then `DEMO_PRIVATE_KEY=0x… pnpm --filter @blackout/mcp demo`.
+
+## API keys and rate limits (M5d)
+
+- Keys come from `BLACKOUT_API_KEYS="name:key,name2:key2"` (keys at least 16 chars). Sent as `x-api-key`.
+- No keys configured: reads and writes are open; webhooks answer 401 (they need a key owner).
+- Keys configured: GETs stay open, every non-GET needs a key (`401 API_KEY_REQUIRED`); an unknown key is `401 BAD_API_KEY`.
+- Token bucket per key (120/min) or per client IP without a key (30/min). Over the limit: `429 RATE_LIMITED`. Successful responses carry `x-ratelimit-remaining`.
+- Idempotency keys are scoped per API key owner.
+
+## Webhooks (M5d, brief 11.6)
+
+| method | path | |
+|---|---|---|
+| POST | /webhooks | `{ url, events[] }` -> subscription including `secret` (returned only here) |
+| GET | /webhooks | the caller's subscriptions, without secrets |
+| DELETE | /webhooks/:id | remove |
+| GET | /webhooks/:id/deliveries | last 100 deliveries: status, attempts, lastError |
+| POST | /webhooks/:id/test | sends a `webhook.test` event now |
+
+Events: `intent.created, intent.expired, quote.received, quote.countered, quote.accepted, proof.required, proof.verified, settlement.funded, settlement.ready, settlement.finalized, settlement.refunded, policy.denied`. Emitted today: intent.created, quote.received, quote.accepted (REST writes), policy.denied (agents simulate), settlement.funded / finalized / refunded (T1 escrow log watcher). The rest are reserved.
+
+Delivery: `POST` JSON `{ id, type, createdAt, chainId, data }`. `data` carries ids, statuses and tx hashes, never terms, sizes or prices.
+Headers: `blackout-webhook-id` (stable across retries; dedupe on it) and `blackout-signature: t=<unix>,v1=<hex HMAC-SHA256(secret, id + "." + t + "." + body)>`. Verify with `verifyWebhook` from `@blackout/sdk` (5 min tolerance, constant-time compare). Non-2xx or timeout (5 s) retries after 10 s, 1 min, 5 min, 30 min, then `failed`. Production accepts only https on public hosts; redirects are not followed.
+
+Limits: subscriptions, queue and dedupe set live in server memory (restart clears them); at most 10 subscriptions per key.

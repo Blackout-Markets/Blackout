@@ -18,6 +18,7 @@ import {
   parseUnits,
   recoverMessageAddress,
   stringToHex,
+  toFunctionSelector,
 } from "viem";
 
 export type { AgentAction, AgentPolicy };
@@ -258,6 +259,37 @@ export function logEntry(req: ActionRequest, d: Decision, link?: string): LogEnt
 // ── onchain grant ──
 
 export type SessionCall = { target: Address; selector: Hex };
+
+const T1_TERMS = "(address,address,address,uint256,address,uint256,uint64,bytes32)";
+/** The on-chain calls each action needs against the T1 BilateralEscrow, for `toSessionGrant`. */
+export function t1SessionCalls(escrow: Address, payToken: Address): Partial<Record<AgentAction, SessionCall[]>> {
+  return {
+    FUND: [
+      { target: payToken, selector: toFunctionSelector("approve(address,uint256)") },
+      { target: escrow, selector: toFunctionSelector(`fund(bytes32,${T1_TERMS})`) },
+    ],
+    REFUND: [{ target: escrow, selector: toFunctionSelector(`refund(bytes32,${T1_TERMS})`) }],
+  };
+}
+
+/** AgentAccount owner/admin surface used by UIs. */
+export const AGENT_ACCOUNT_ADMIN_ABI = [
+  {
+    type: "function",
+    name: "grantSession",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "agent", type: "address" },
+      { name: "validAfter", type: "uint48" },
+      { name: "validUntil", type: "uint48" },
+      { name: "policyHash", type: "bytes32" },
+      { name: "calls", type: "tuple[]", components: [{ name: "target", type: "address" }, { name: "selector", type: "bytes4" }] },
+      { name: "limits", type: "tuple[]", components: [{ name: "token", type: "address" }, { name: "perCall", type: "uint128" }, { name: "daily", type: "uint128" }] },
+    ],
+    outputs: [],
+  },
+  { type: "function", name: "revokeSession", stateMutability: "nonpayable", inputs: [{ name: "agent", type: "address" }], outputs: [] },
+] as const;
 export type SessionLimit = { token: Address; perCall: bigint; daily: bigint };
 
 /**

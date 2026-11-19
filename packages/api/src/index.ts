@@ -29,6 +29,9 @@ import {
   type PublicClient,
 } from "viem";
 
+import { WebhookError, type WebhookHub } from "./webhooks";
+
+export * from "./webhooks";
 export const API_VERSION = "v1";
 
 export type ReceiptLookup = { ok: true; receipt: BlackoutReceipt } | { ok: false; status: number; error: string };
@@ -44,6 +47,12 @@ export type ApiDeps = {
   receipt: (chainId: number, id: string) => Promise<ReceiptLookup>;
   now?: () => number;
   basePath?: string; // default "/api/v1"
+  /** Signed webhooks (§11.6). Without a hub, /webhooks answers 503. */
+  webhooks?: WebhookHub;
+  /** API keys: secret -> owner name. Sent as `x-api-key`. Required for /webhooks; when set, also for every write. */
+  apiKeys?: Record<string, string>;
+  /** Requests per minute per API key (or per client IP when anonymous). Default 120 / 30. 0 disables. */
+  rateLimit?: { keyed?: number; anonymous?: number };
 };
 
 export class ApiError extends Error {
@@ -106,13 +115,46 @@ const hex32 = (s: string) => /^0x[0-9a-fA-F]{64}$/.test(s);
 const MAX_BODY = 256 * 1024;
 const IDEMPOTENCY_TTL = 24 * 3600;
 
-type Ctx = { req: Request; url: URL; chainId: number; body: unknown };
+type Ctx = { req: Request; url: URL; chainId: number; body: unknown; owner?: string };
 type Handler = (c: Ctx, params: string[]) => Promise<unknown>;
 
 export function createApi(deps: ApiDeps): (req: Request) => Promise<Response> {
   const base = deps.basePath ?? "/api/v1";
   const now = deps.now ?? (() => Math.floor(Date.now() / 1000));
   const idem = new Map<string, { at: number; bodyHash: Hex; status: number; payload: unknown }>();
+  const buckets = new Map<string, { tokens: number; at: number }>();
+  const hub = deps.webhooks;
+
+  /** Token bucket, refilled continuously; returns remaining tokens or throws 429. */
+  const limit = (id: string, perMinute: number) => {
+    if (!perMinute) return undefined;
+    const t = now();
+    const b = buckets.get(id) ?? { tokens: perMinute, at: t };
+    b.tokens = Math.min(perMinute, b.tokens + ((t - b.at) * perMinute) / 60);
+    b.at = t;
+    if (b.tokens < 1) {
+      buckets.set(id, b);
+      throw new ApiError(429, "RATE_LIMITED", `limit ${perMinute}/min; retry in ${Math.ceil((60 * (1 - b.tokens)) / perMinute)} s`);
+    }
+    b.tokens -= 1;
+    buckets.set(id, b);
+    if (buckets.size > 50_000) for (const [k, v] of buckets) if (t - v.at > 120) buckets.delete(k);
+    return Math.floor(b.tokens);
+  };
+
+  const needOwner = (c: Ctx) => {
+    if (!hub) throw new ApiError(503, "WEBHOOKS_DISABLED", "webhooks are not enabled on this deployment");
+    if (!c.owner) throw new ApiError(401, "API_KEY_REQUIRED", "webhooks need an API key (x-api-key)");
+    return { hub, owner: c.owner };
+  };
+  const whCall = <T>(f: () => T): T => {
+    try {
+      return f();
+    } catch (e) {
+      if (e instanceof WebhookError) throw bad(e.message);
+      throw e;
+    }
+  };
 
   const relayCall = async <T>(f: () => Promise<T>): Promise<T> => {
     try {
@@ -234,6 +276,8 @@ export function createApi(deps: ApiDeps): (req: Request) => Promise<Response> {
     }
     const state: PolicyState = { spentTodayUsd: "0", openIntents: 0, ...(b.state ?? {}) };
     const decision = await evaluate(policy, b.request, b.signature, state);
+    if (!decision.allowed)
+      hub?.emit("policy.denied", c.chainId, { agent: getAddress(agent), action: b.request.action, step: decision.step, reason: decision.reason, policyHash: ph }, decision.requestDigest);
     return { dryRun: true, decision, onchain };
   };
 
@@ -277,7 +321,15 @@ export function createApi(deps: ApiDeps): (req: Request) => Promise<Response> {
         return k;
       },
     ],
-    ["POST", "rfqs", async (c) => relayCall(() => deps.relay.openRfq(c.body))],
+    [
+      "POST",
+      "rfqs",
+      async (c) => {
+        const r = await relayCall(() => deps.relay.openRfq(c.body));
+        hub?.emit("intent.created", c.chainId, { rfqId: r.id, kind: "rfq", status: r.status }, r.id);
+        return r;
+      },
+    ],
     ["GET", "rfqs", async (c) => inbox(c)],
     [
       "GET",
@@ -294,7 +346,9 @@ export function createApi(deps: ApiDeps): (req: Request) => Promise<Response> {
       async (c, [id]) => {
         const q = (c.body as { quote?: { rfqId?: string } })?.quote;
         if (q?.rfqId?.toLowerCase() !== id!.toLowerCase()) throw bad("quote.rfqId does not match the path");
-        return relayCall(() => deps.relay.submitQuote(c.body));
+        const r = await relayCall(() => deps.relay.submitQuote(c.body));
+        hub?.emit("quote.received", c.chainId, { rfqId: id, quoteId: r.quoteId, status: r.status }, r.quoteId);
+        return r;
       },
     ],
     [
@@ -302,7 +356,9 @@ export function createApi(deps: ApiDeps): (req: Request) => Promise<Response> {
       "quotes/:id/accept",
       async (c, [id]) => {
         if ((c.body as { quoteId?: string })?.quoteId?.toLowerCase() !== id!.toLowerCase()) throw bad("quoteId does not match the path");
-        return relayCall(() => deps.relay.accept(c.body));
+        const r = await relayCall(() => deps.relay.accept(c.body));
+        hub?.emit("quote.accepted", c.chainId, { rfqId: (c.body as { rfqId: string }).rfqId, quoteId: id, status: r.status }, id!);
+        return r;
       },
     ],
     ["POST", "rfqs/:id/cancel", async (c) => relayCall(() => deps.relay.cancel(c.body))],
@@ -336,6 +392,47 @@ export function createApi(deps: ApiDeps): (req: Request) => Promise<Response> {
       },
     ],
     ["POST", "agents/:address/simulate", async (c, [agent]) => simulate(c, agent!)],
+    [
+      "POST",
+      "webhooks",
+      async (c) => {
+        const { hub, owner } = needOwner(c);
+        const b = (c.body ?? {}) as { url?: string; events?: string[] };
+        // the secret is shown once, here; it signs every delivery
+        return whCall(() => hub.subscribe(owner, String(b.url ?? ""), b.events as string[]));
+      },
+    ],
+    ["GET", "webhooks", async (c) => { const { hub, owner } = needOwner(c); return hub.list(owner); }],
+    [
+      "DELETE",
+      "webhooks/:id",
+      async (c, [id]) => {
+        const { hub, owner } = needOwner(c);
+        if (!hub.remove(owner, id!)) throw new ApiError(404, "NOT_FOUND", "no such webhook");
+        return { deleted: id };
+      },
+    ],
+    [
+      "GET",
+      "webhooks/:id/deliveries",
+      async (c, [id]) => {
+        const { hub, owner } = needOwner(c);
+        const d = hub.deliveries(owner, id!);
+        if (!d) throw new ApiError(404, "NOT_FOUND", "no such webhook");
+        return d;
+      },
+    ],
+    [
+      "POST",
+      "webhooks/:id/test",
+      async (c, [id]) => {
+        const { hub, owner } = needOwner(c);
+        if (!hub.deliveries(owner, id!)) throw new ApiError(404, "NOT_FOUND", "no such webhook");
+        const eventId = hub.emit("webhook.test", c.chainId, { webhookId: id }, `${id}:${now()}:${Math.random()}`, id);
+        await hub.flush();
+        return { eventId, deliveries: hub.deliveries(owner, id!)?.filter((d) => d.eventId === eventId) };
+      },
+    ],
   ];
 
   const match = (method: string, path: string): { h: Handler; params: string[] } | ApiError => {
@@ -361,13 +458,21 @@ export function createApi(deps: ApiDeps): (req: Request) => Promise<Response> {
       const r = match(req.method, url.pathname.slice(base.length));
       if (r instanceof ApiError) throw r;
 
+      // API key (optional for reads, required for writes once keys are configured) + rate limit
+      const presented = req.headers.get("x-api-key");
+      const owner = presented ? deps.apiKeys?.[presented] : undefined;
+      if (presented && !owner) throw new ApiError(401, "BAD_API_KEY", "unknown API key");
+      if (deps.apiKeys && !owner && req.method !== "GET") throw new ApiError(401, "API_KEY_REQUIRED", "writes need an API key (x-api-key)");
+      const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "anon";
+      const left = owner ? limit(`k:${owner}`, deps.rateLimit?.keyed ?? 120) : limit(`ip:${ip}`, deps.rateLimit?.anonymous ?? 30);
+
       const rawChain = url.searchParams.get("chainId");
       const chainId = rawChain ? Number(rawChain) : deps.defaultChainId;
       if (!deps.chainIds.includes(chainId)) throw bad(`chain ${rawChain} is not served`, "UNSUPPORTED_CHAIN");
 
       let body: unknown;
       let text = "";
-      if (req.method === "POST") {
+      if (req.method === "POST" || req.method === "DELETE") {
         text = await req.text();
         if (text.length > MAX_BODY) throw new ApiError(413, "TOO_LARGE", "request too large");
         try {
@@ -378,11 +483,11 @@ export function createApi(deps: ApiDeps): (req: Request) => Promise<Response> {
       }
 
       // Idempotency-Key: same key + same body replays the first response; same key + other body is refused.
-      const key = req.method === "POST" ? req.headers.get("idempotency-key") : null;
+      const key = req.method !== "GET" ? req.headers.get("idempotency-key") : null;
       const bodyHash = keccak256(stringToHex(`${req.method} ${url.pathname}${url.search}\n${text}`));
       if (key) {
         for (const [k, v] of idem) if (now() - v.at > IDEMPOTENCY_TTL) idem.delete(k);
-        const prior = idem.get(key);
+        const prior = idem.get(`${owner ?? ""}|${key}`);
         if (prior) {
           if (prior.bodyHash !== bodyHash) throw new ApiError(422, "IDEMPOTENCY_CONFLICT", "Idempotency-Key reused with a different request");
           return json(prior.payload, prior.status, { "idempotent-replay": "true" });
@@ -392,14 +497,15 @@ export function createApi(deps: ApiDeps): (req: Request) => Promise<Response> {
       let status = 200;
       let payload: unknown;
       try {
-        payload = await r.h({ req, url, chainId, body }, r.params);
+        payload = await r.h({ req, url, chainId, body, owner }, r.params);
       } catch (e) {
         if (!(e instanceof ApiError) || !key) throw e;
         status = e.status;
         payload = { error: { code: e.code, message: e.message } };
       }
-      if (key) idem.set(key, { at: now(), bodyHash, status, payload });
-      return json(payload, status);
+      if (key) idem.set(`${owner ?? ""}|${key}`, { at: now(), bodyHash, status, payload });
+      void hub?.flush();
+      return json(payload, status, left === undefined ? undefined : { "x-ratelimit-remaining": String(left) });
     } catch (e) {
       if (e instanceof ApiError) return fail(e);
       console.error("api v1", e);

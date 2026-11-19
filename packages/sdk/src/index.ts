@@ -39,6 +39,9 @@ import {
 import type { AgentPolicy, BlackoutReceipt, Market } from "@blackout/schemas";
 import type { Address, Hex, PublicClient, WalletClient } from "viem";
 
+export { verifyWebhook, WEBHOOK_EVENTS } from "@blackout/api";
+export type { Delivery, Subscription, WebhookEvent, WebhookEventType } from "@blackout/api";
+import type { Delivery, Subscription, WebhookEventType } from "@blackout/api";
 export type { DealView, PreparedTx, Signer, EscrowTerms, InboxItem, Market, BlackoutReceipt, Decision };
 
 export class BlackoutApiError extends Error {
@@ -64,6 +67,8 @@ export type BlackoutOptions = {
   walletClient?: WalletClient;
   publicClient?: PublicClient;
   fetch?: (req: Request) => Promise<Response>;
+  /** Sent as `x-api-key`. Needed for webhooks, and for writes on deployments that require keys. */
+  apiKey?: string;
 };
 
 type Opened = { item: InboxItem; body: RfqBody };
@@ -87,11 +92,12 @@ export class Blackout {
 
   // ── transport ──
 
-  async request<T>(method: "GET" | "POST", path: string, opts: { body?: unknown; headers?: Record<string, string>; idempotencyKey?: string } = {}): Promise<T> {
+  async request<T>(method: "GET" | "POST" | "DELETE", path: string, opts: { body?: unknown; headers?: Record<string, string>; idempotencyKey?: string } = {}): Promise<T> {
     const sep = path.includes("?") ? "&" : "?";
     const headers: Record<string, string> = { accept: "application/json", ...opts.headers };
     if (opts.body !== undefined) headers["content-type"] = "application/json";
     if (opts.idempotencyKey) headers["idempotency-key"] = opts.idempotencyKey;
+    if (this.o.apiKey) headers["x-api-key"] = this.o.apiKey;
     const res = await this.doFetch(
       new Request(`${this.api}${path}${sep}chainId=${this.chainId}`, {
         method,
@@ -224,6 +230,16 @@ export class Blackout {
   };
 
   // ── agents ──
+
+  /** Signed webhooks (§11.6). Verify deliveries with `verifyWebhook` (re-exported here). */
+  readonly webhooks = {
+    /** Returns the subscription with its signing secret. The secret is only shown here; store it. */
+    create: (url: string, events: WebhookEventType[]) => this.request<Subscription>("POST", "/webhooks", { body: { url, events } }),
+    list: () => this.request<Omit<Subscription, "secret">[]>("GET", "/webhooks"),
+    remove: (id: string) => this.request<{ deleted: string }>("DELETE", `/webhooks/${id}`),
+    deliveries: (id: string) => this.request<Delivery[]>("GET", `/webhooks/${id}/deliveries`),
+    test: (id: string) => this.request<{ eventId: Hex; deliveries: Delivery[] }>("POST", `/webhooks/${id}/test`, { body: {} }),
+  };
 
   readonly agents = {
     policy: (agent: Address, account: Address, token?: Address) =>

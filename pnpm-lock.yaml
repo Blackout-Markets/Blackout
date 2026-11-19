@@ -60,6 +60,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@blackout/agent-policy':
+        specifier: workspace:*
+        version: link:../../packages/agent-policy
       '@blackout/api':
         specifier: workspace:*
         version: link:../../packages/api
