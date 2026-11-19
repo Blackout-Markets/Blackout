@@ -145,11 +145,17 @@ export class Blackout {
       const item = await this.rfq.get(id);
       return { item, body: openInvitation(this.key(), this.signer().address, item) };
     },
-    /** Invitee side: quote `payAmount` (settlement-asset base units) for the full size. */
-    quote: async (id: Hex, payAmount: bigint, opts: { settleBy: number; validFor?: number; idempotencyKey?: string }) => {
+    /**
+     * Invitee side: quote `payAmount` (settlement-asset base units) for the full size. `makerSettlesFrom` puts a
+     * different address (e.g. the maker's AgentAccount) on the maker's side of the escrow terms; the maker's
+     * client must check it (the MCP server does).
+     */
+    quote: async (id: Hex, payAmount: bigint, opts: { settleBy: number; validFor?: number; idempotencyKey?: string; makerSettlesFrom?: Address }) => {
       const { item, body } = await this.rfq.openInvitation(id);
       if (!item.makerKey) throw new Error("maker has no coordination key registered");
-      const terms = termsFor(item.rfq, BigInt(body.size), this.signer().address, payAmount, opts.settleBy);
+      const t = termsFor(item.rfq, BigInt(body.size), this.signer().address, payAmount, opts.settleBy);
+      const m = opts.makerSettlesFrom;
+      const terms = m ? (item.rfq.side === "BUY" ? { ...t, buyer: m } : { ...t, seller: m }) : t;
       const req = await buildQuote(this.signer(), this.chainId, item.rfq, item.makerKey as Hex, terms, Math.floor(Date.now() / 1000) + (opts.validFor ?? 300));
       const r = await this.request<{ quoteId: Hex; status: string }>("POST", `/rfqs/${id}/quotes`, { body: req, idempotencyKey: opts.idempotencyKey });
       return { ...r, terms };

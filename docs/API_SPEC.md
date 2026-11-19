@@ -45,3 +45,12 @@ before sending; sends the approval only if allowance is short. `dryRun: true` se
 ## Limits
 - Idempotency and relay state are in-memory (single process). No API keys / rate limits yet (M5d with webhooks).
 - The relay serves 46630 only; on anvil the settlement/receipt routes work, RFQ routes return 400.
+
+## MCP server (M5c, apps/mcp)
+`createBlackoutMcp(ctx)` / stdio `blackout-mcp` (env: BLACKOUT_API_URL, BLACKOUT_RPC_URL, BLACKOUT_AGENT_KEY,
+BLACKOUT_ACCOUNT, BLACKOUT_POLICY, BLACKOUT_USD_TOKEN). The model picks tools, never raw transactions.
+Write tools: validate input -> deterministic quote checks (size, limit, AgentAccount on the agent side) ->
+owner-signed policy through the 11.2 engine -> simulate -> risk summary -> act. `dryRun` stops before acting;
+`idempotencyKey` replays the first result. Funds move only via `AgentAccount.executeAsSession`; the agent key
+holds gas only. Tools from 11.3 outside v1 return `NOT_IN_V1` with a reason. `submit_quote` is dry-run only.
+Demo: anvil + DeployT1, then `DEMO_PRIVATE_KEY=0x… pnpm --filter @blackout/mcp demo`.

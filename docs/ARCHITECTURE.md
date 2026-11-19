@@ -11,7 +11,7 @@ Status: M4a + M4b + M4c + M4d (proof registry, proof circuits, composite conditi
 | T2 Private market (RFQ, quotes)   | M2        | packages/private-rfq, /api/coordination | live |
 | T3 ZK shielded layer              | M3        | circuits/transact, ShieldedVault, @blackout/shielded | live |
 | T4 Proof engine and receipts      | M4        | contracts/src/proofs, packages/proofs, packages/circuits, circuits/{funding,authorization,eligibility,price_limit}, /api/receipts, /receipts/[id] | in progress (M4a, M4b, M4c, M4d done) |
-| T5 Agents: ERC-4337, policy, MCP, SDK | M5    | contracts/src/agents, packages/agent-policy, packages/api, packages/sdk, apps/web/api/v1 (M5a+M5b done; apps/mcp planned) | in progress |
+| T5 Agents: ERC-4337, policy, MCP, SDK | M5    | contracts/src/agents, packages/agent-policy, packages/api, packages/sdk, apps/web/api/v1, apps/mcp (M5a-c done; webhooks/policy UI planned) | in progress |
 
 ## Decisions so far
 
