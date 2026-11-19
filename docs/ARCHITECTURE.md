@@ -1,16 +1,16 @@
 # BLACKOUT Architecture (living document)
 
-Status: M0. This document tracks what exists. Target design is in design notes §6.
+Status: M4a + M4b + M4c + M4d (proof registry, proof circuits, composite conditions + private price limit, receipts). M0 to M3 shipped. This document tracks what exists. Target design is in design notes §6.
 
 ## Layers and milestones
 
 | Layer (brief)                     | Milestone | Where                                   | State   |
 |-----------------------------------|-----------|-----------------------------------------|---------|
 | Foundation: monorepo, design, wallet | M0     | apps/web, packages/*                    | live    |
-| T1 Settlement core                | M1        | contracts/src (Factory, Escrow, Agreement, Registry) | next |
-| T2 Private market (RFQ, quotes)   | M2        | apps/api, packages/crypto (@noble)      | planned |
-| T3 ZK shielded layer              | M3        | circuits/ (Noir + Barretenberg, benchmarked first) | planned |
-| T4 Proof engine and receipts      | M4        | contracts + packages/proof-client       | planned |
+| T1 Settlement core                | M1        | contracts/src (Factory, Escrow, Agreement, Registry) | live |
+| T2 Private market (RFQ, quotes)   | M2        | packages/private-rfq, /api/coordination | live |
+| T3 ZK shielded layer              | M3        | circuits/transact, ShieldedVault, @blackout/shielded | live |
+| T4 Proof engine and receipts      | M4        | contracts/src/proofs, packages/proofs, packages/circuits, circuits/{funding,authorization,eligibility,price_limit}, /api/receipts, /receipts/[id] | in progress (M4a, M4b, M4c, M4d done) |
 | T5 Agents: ERC-4337, policy, MCP, SDK | M5    | apps/mcp, packages/sdk, packages/agent-policy | planned |
 
 ## Decisions so far
@@ -25,3 +25,14 @@ Status: M0. This document tracks what exists. Target design is in design notes �
 - Database: SQLite for local and dev; schema kept portable to Postgres (brief §19).
 - Contracts: solc 0.8.30, EVM target cancun. OpenZeppelin is pinned to the v5.7.0 tag. No upgradeable proxies for escrow.
   No admin withdraw path (brief §7.2).
+- Proofs (M4a): ProofRegistry verifies once against the verifier bound to a proof type and stores only
+  keccak256(publicInputs). proofId = keccak256(proofType, publicSignalsHash), so an agreement commits to the exact
+  statement up front via ProofCondition params (proofType, publicSignalsHash). A type's verifier is fixed forever;
+  the owner can only deactivate a type, never mark a proof valid. ProofCondition must be allowlisted with
+  factory.setCondition before agreements can use it.
+- Composite conditions + private price limit (M4c): CompositeCondition (AND/OR/THRESHOLD, nested, whole-tree allowlist check), DeadlineCondition, PriceLimitCondition (hidden limit, proven price bound to a fresh oracle round). See PROOF_CIRCUITS_SPEC.md.
+- Proof circuits (M4b): funding, agent authorization and eligibility circuits share circuits/lib (M3 note and tree
+  hashing). Funding goes through FundingVerifier (root must be known to the vault) and FundingCondition, because the
+  prover picks the root after the agreement exists. The other two fit ProofCondition. See PROOF_CIRCUITS_SPEC.md.
+- Receipts (M4d): rebuilt from chain data on every request, never stored or signed by BLACKOUT. See RECEIPT_SPEC.md.
+  Deploy scripts record deployBlock so receipt log scans start at deployment.

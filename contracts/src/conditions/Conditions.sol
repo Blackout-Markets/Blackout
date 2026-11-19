@@ -11,6 +11,15 @@ contract TimeCondition is ICondition {
     }
 }
 
+/// @notice Met up to and including a timestamp. params = abi.encode(uint64 notAfter)
+/// @dev For deadlines inside composite branches ("A before T, or B"); the agreement deadline itself is enforced by
+///      AgreementEngine.
+contract DeadlineCondition is ICondition {
+    function isMet(bytes32, bytes calldata params) external view returns (bool) {
+        return block.timestamp <= abi.decode(params, (uint64));
+    }
+}
+
 /// @notice Met once another settlement reached Settled. Enables chained settlement (flow D).
 ///         params = abi.encode(bytes32 upstreamSettlementId)
 contract SettlementCondition is ICondition {

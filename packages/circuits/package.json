@@ -1,0 +1,34 @@
+{
+  "name": "@blackout/circuits",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./artifacts/funding.json": "./artifacts/funding.json",
+    "./artifacts/authorization.json": "./artifacts/authorization.json",
+    "./artifacts/eligibility.json": "./artifacts/eligibility.json",
+    "./artifacts/price_limit.json": "./artifacts/price_limit.json"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "lint": "tsc --noEmit -p .",
+    "test": "vitest run",
+    "circuits:build": "bash scripts/build-circuits.sh",
+    "fixtures": "tsx scripts/fixtures.ts",
+    "demo": "tsx scripts/demo.ts"
+  },
+  "dependencies": {
+    "@aztec-foundation/bb.js": "6.0.0",
+    "@blackout/shielded": "workspace:*",
+    "@noble/curves": "1.9.1",
+    "@noir-lang/noir_js": "1.0.0",
+    "viem": "^2.38.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "tsx": "^4",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.0"
+  }
+}

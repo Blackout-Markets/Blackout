@@ -1,0 +1,26 @@
+{
+  "name": "@blackout/proofs",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "lint": "tsc --noEmit -p .",
+    "test": "vitest run",
+    "sync-abi": "tsx scripts/sync-abi.ts",
+    "demo": "tsx scripts/receipt-demo.ts"
+  },
+  "dependencies": {
+    "@blackout/schemas": "workspace:*",
+    "viem": "^2.38.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "tsx": "^4",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.0"
+  }
+}

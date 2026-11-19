@@ -13,6 +13,7 @@
     "@blackout/chains": "workspace:*",
     "@blackout/market-data": "workspace:*",
     "@blackout/private-rfq": "workspace:*",
+    "@blackout/proofs": "workspace:*",
     "@blackout/schemas": "workspace:*",
     "@blackout/shielded": "workspace:*",
     "@react-three/drei": "^10.7.9",

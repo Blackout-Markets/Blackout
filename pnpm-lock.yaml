@@ -26,6 +26,9 @@ importers:
       '@blackout/private-rfq':
         specifier: workspace:*
         version: link:../../packages/private-rfq
+      '@blackout/proofs':
+        specifier: workspace:*
+        version: link:../../packages/proofs
       '@blackout/schemas':
         specifier: workspace:*
         version: link:../../packages/schemas
@@ -91,6 +94,28 @@ importers:
         specifier: ^5
         version: 5.9.3
 
+  packages/agent-policy:
+    dependencies:
+      '@blackout/schemas':
+        specifier: workspace:*
+        version: link:../schemas
+      viem:
+        specifier: ^2.38.0
+        version: 2.58.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(zod@4.6.7)
+    devDependencies:
+      '@types/node':
+        specifier: ^22
+        version: 22.20.5
+      tsx:
+        specifier: ^4
+        version: 4.23.15
+      typescript:
+        specifier: ^5.9.0
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.0
+        version: 3.2.7(@types/debug@4.1.13)(@types/node@22.20.5)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.15)
+
   packages/chains:
     dependencies:
       viem:
@@ -100,6 +125,37 @@ importers:
       typescript:
         specifier: ^5.9.0
         version: 5.9.3
+
+  packages/circuits:
+    dependencies:
+      '@aztec-foundation/bb.js':
+        specifier: 6.0.0
+        version: 6.0.0
+      '@blackout/shielded':
+        specifier: workspace:*
+        version: link:../shielded
+      '@noble/curves':
+        specifier: 1.9.1
+        version: 1.9.1
+      '@noir-lang/noir_js':
+        specifier: 1.0.0
+        version: 1.0.0
+      viem:
+        specifier: ^2.38.0
+        version: 2.58.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(zod@4.6.7)
+    devDependencies:
+      '@types/node':
+        specifier: ^22
+        version: 22.20.5
+      tsx:
+        specifier: ^4
+        version: 4.23.15
+      typescript:
+        specifier: ^5.9.0
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.0
+        version: 3.2.7(@types/debug@4.1.13)(@types/node@22.20.5)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.15)
 
   packages/market-data:
     dependencies:
@@ -144,6 +200,28 @@ importers:
       '@types/node':
         specifier: ^22
         version: 22.20.5
+      typescript:
+        specifier: ^5.9.0
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.0
+        version: 3.2.7(@types/debug@4.1.13)(@types/node@22.20.5)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.23.15)
+
+  packages/proofs:
+    dependencies:
+      '@blackout/schemas':
+        specifier: workspace:*
+        version: link:../schemas
+      viem:
+        specifier: ^2.38.0
+        version: 2.58.0(bufferutil@4.2.0)(typescript@5.9.3)(utf-8-validate@5.0.10)(zod@4.6.7)
+    devDependencies:
+      '@types/node':
+        specifier: ^22
+        version: 22.20.5
+      tsx:
+        specifier: ^4
+        version: 4.23.15
       typescript:
         specifier: ^5.9.0
         version: 5.9.3

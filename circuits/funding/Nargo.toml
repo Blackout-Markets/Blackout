@@ -1,0 +1,8 @@
+[package]
+name = "funding"
+type = "bin"
+authors = ["BLACKOUT"]
+compiler_version = ">=1.0.0"
+
+[dependencies]
+blackout_lib = { path = "../lib" }

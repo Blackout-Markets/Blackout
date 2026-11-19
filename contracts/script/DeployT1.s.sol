@@ -4,7 +4,13 @@ pragma solidity 0.8.30;
 import {AgreementEngine} from "../src/AgreementEngine.sol";
 import {BilateralEscrow} from "../src/BilateralEscrow.sol";
 import {SettlementFactory} from "../src/SettlementFactory.sol";
-import {AttestationCondition, SettlementCondition, TimeCondition} from "../src/conditions/Conditions.sol";
+import {CompositeCondition} from "../src/conditions/CompositeCondition.sol";
+import {
+    AttestationCondition,
+    DeadlineCondition,
+    SettlementCondition,
+    TimeCondition
+} from "../src/conditions/Conditions.sol";
 import {Script, console2} from "forge-std/Script.sol";
 
 /// @notice Deploys the T1 settlement core and writes deployments/chain-<id>.json.
@@ -30,21 +36,17 @@ contract DeployT1 is Script {
             require(owner != address(0) && owner.code.length != 0, "OWNER must be a Safe on mainnet");
         }
 
+        uint256 deployBlock = block.number;
         vm.startBroadcast();
         (, address deployer,) = vm.readCallers();
 
         SettlementFactory factory = new SettlementFactory(deployer);
         BilateralEscrow escrow = new BilateralEscrow(factory);
         AgreementEngine engine = new AgreementEngine(factory);
-        TimeCondition timeC = new TimeCondition();
-        SettlementCondition settledC = new SettlementCondition(factory.registry());
-        AttestationCondition attestC = new AttestationCondition();
-
         factory.setModule(address(escrow), true);
         factory.setModule(address(engine), true);
-        factory.setCondition(address(timeC), true);
-        factory.setCondition(address(settledC), true);
-        factory.setCondition(address(attestC), true);
+        string memory k = "t1";
+        _conditions(factory, k);
         for (uint256 i; i < assets.length; ++i) {
             require(assets[i].code.length != 0, "asset has no code");
             factory.setAsset(assets[i], true);
@@ -52,19 +54,33 @@ contract DeployT1 is Script {
         if (owner != address(0) && owner != deployer) factory.transferOwnership(owner);
         vm.stopBroadcast();
 
-        string memory k = "t1";
         vm.serializeUint(k, "chainId", block.chainid);
+        vm.serializeUint(k, "deployBlock", deployBlock);
         vm.serializeAddress(k, "owner", owner == address(0) ? deployer : owner);
         vm.serializeAddress(k, "SettlementFactory", address(factory));
         vm.serializeAddress(k, "SettlementRegistry", address(factory.registry()));
         vm.serializeAddress(k, "BilateralEscrow", address(escrow));
         vm.serializeAddress(k, "AgreementEngine", address(engine));
-        vm.serializeAddress(k, "TimeCondition", address(timeC));
-        vm.serializeAddress(k, "SettlementCondition", address(settledC));
-        vm.serializeAddress(k, "AttestationCondition", address(attestC));
         string memory json = vm.serializeAddress(k, "assets", assets);
         string memory path = string.concat("./deployments/chain-", vm.toString(block.chainid), ".json");
         vm.writeJson(json, path);
         console2.log("wrote", path);
+    }
+
+    /// @dev Split out of run() to stay under the stack limit (no via-ir). Must run inside the broadcast.
+    function _conditions(SettlementFactory factory, string memory k) internal {
+        address[5] memory c = [
+            address(new TimeCondition()),
+            address(new SettlementCondition(factory.registry())),
+            address(new AttestationCondition()),
+            address(new DeadlineCondition()),
+            address(new CompositeCondition(factory))
+        ];
+        string[5] memory names =
+            ["TimeCondition", "SettlementCondition", "AttestationCondition", "DeadlineCondition", "CompositeCondition"];
+        for (uint256 i; i < 5; ++i) {
+            factory.setCondition(c[i], true);
+            vm.serializeAddress(k, names[i], c[i]);
+        }
     }
 }

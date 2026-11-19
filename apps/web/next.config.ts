@@ -7,6 +7,7 @@ const nextConfig: NextConfig = {
     "@blackout/schemas",
     "@blackout/market-data",
     "@blackout/private-rfq",
+    "@blackout/proofs",
     "@blackout/shielded",
   ],
   // Tailwind v4 via its Turbopack loader (per @tailwindcss/turbopack README; no postcss config).

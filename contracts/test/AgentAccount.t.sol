@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.30;
+
+import {BilateralEscrow} from "../src/BilateralEscrow.sol";
+import {AgentAccount} from "../src/agents/AgentAccount.sol";
+import {Status} from "../src/interfaces/ISettlementRegistry.sol";
+import {Base} from "./Settlement.t.sol";
+import {ERC4337Utils} from "@openzeppelin/contracts/account/utils/ERC4337Utils.sol";
+import {IEntryPoint, PackedUserOperation} from "@openzeppelin/contracts/interfaces/IERC4337.sol";
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+
+/// @dev M5a: an agent trades for the user through a scoped session, never holding the root key.
+contract AgentAccountTest is Base {
+    AgentAccount acct;
+    address ep = makeAddr("entryPoint");
+    address root;
+    uint256 rootKey;
+    address agent;
+    uint256 agentKey;
+    bytes32 constant POLICY = keccak256("policy-v1");
+
+    function setUp() public override {
+        super.setUp();
+        (root, rootKey) = makeAddrAndKey("root");
+        (agent, agentKey) = makeAddrAndKey("agent");
+        acct = new AgentAccount(IEntryPoint(ep), root);
+        usdg.mint(address(acct), 100_000e6);
+        _grant(1_000e6, 1_500e6);
+    }
+
+    function _grant(uint128 perCall, uint128 daily) internal {
+        AgentAccount.Call[] memory calls = new AgentAccount.Call[](3);
+        calls[0] = AgentAccount.Call(address(usdg), IERC20.approve.selector);
+        calls[1] = AgentAccount.Call(address(escrow), BilateralEscrow.createAndFund.selector);
+        calls[2] = AgentAccount.Call(address(escrow), BilateralEscrow.refund.selector);
+        AgentAccount.Limit[] memory limits = new AgentAccount.Limit[](1);
+        limits[0] = AgentAccount.Limit(address(usdg), perCall, daily);
+        vm.prank(root);
+        acct.grantSession(agent, uint48(block.timestamp), uint48(block.timestamp + 1 days), POLICY, calls, limits);
+    }
+
+    function _terms(uint256 pay) internal view returns (BilateralEscrow.Terms memory t) {
+        t = _terms(pay, 5e18);
+        t.buyer = address(acct);
+    }
+
+    function _agentCall(address target, bytes memory data) internal returns (bytes memory) {
+        vm.prank(agent);
+        return acct.executeAsSession(agent, target, 0, data);
+    }
+
+    function test_agentBuysWithinPolicy() public {
+        BilateralEscrow.Terms memory t = _terms(900e6);
+        _agentCall(address(usdg), abi.encodeCall(IERC20.approve, (address(escrow), 900e6)));
+        bytes32 id =
+            abi.decode(_agentCall(address(escrow), abi.encodeCall(BilateralEscrow.createAndFund, (t))), (bytes32));
+        vm.prank(seller);
+        escrow.fund(id, t);
+        assertEq(uint8(registry.statusOf(id)), uint8(Status.Settled));
+        assertEq(nvda.balanceOf(address(acct)), 5e18);
+        (, uint256 left) = acct.remainingToday(agent, address(usdg));
+        assertEq(left, 600e6);
+    }
+
+    function test_capsAndDailyReset() public {
+        vm.expectRevert(abi.encodeWithSelector(AgentAccount.OverPerCall.selector, 1_001e6, 1_000e6));
+        _agentCall(address(usdg), abi.encodeCall(IERC20.approve, (address(escrow), 1_001e6)));
+        _agentCall(address(usdg), abi.encodeCall(IERC20.approve, (address(escrow), 1_000e6)));
+        vm.expectRevert(abi.encodeWithSelector(AgentAccount.OverDaily.selector, 1_600e6, 1_500e6));
+        _agentCall(address(usdg), abi.encodeCall(IERC20.approve, (address(escrow), 600e6)));
+        vm.warp(1 days); // next UTC day, still inside the session window
+        _agentCall(address(usdg), abi.encodeCall(IERC20.approve, (address(escrow), 600e6)));
+    }
+
+    function test_noWithdrawPath() public {
+        // transfer to self-chosen address: recipient is not a granted contract
+        vm.expectRevert(abi.encodeWithSelector(AgentAccount.RecipientNotGranted.selector, agent));
+        _agentCall(address(usdg), abi.encodeCall(IERC20.approve, (agent, 1e6)));
+        // transfer selector never granted
+        vm.expectRevert(
+            abi.encodeWithSelector(AgentAccount.CallNotAllowed.selector, address(usdg), IERC20.transfer.selector)
+        );
+        _agentCall(address(usdg), abi.encodeCall(IERC20.transfer, (agent, 1e6)));
+        // a token without a limit cannot move at all, even approve to a granted target
+        vm.expectRevert(
+            abi.encodeWithSelector(AgentAccount.CallNotAllowed.selector, address(nvda), IERC20.approve.selector)
+        );
+        _agentCall(address(nvda), abi.encodeCall(IERC20.approve, (address(escrow), 1)));
+        // native value
+        vm.deal(address(acct), 1 ether);
+        vm.prank(agent);
+        vm.expectRevert(AgentAccount.ValueNotAllowed.selector);
+        acct.executeAsSession(agent, address(escrow), 1, "");
+        // root-only surface
+        vm.prank(agent);
+        vm.expectRevert(AgentAccount.NotOwner.selector);
+        acct.execute(agent, 1 ether, "");
+        // impersonating the session from another key
+        vm.prank(stranger);
+        vm.expectRevert(AgentAccount.NotAgent.selector);
+        acct.executeAsSession(agent, address(usdg), 0, abi.encodeCall(IERC20.approve, (address(escrow), 1)));
+        // self-escalation cannot be granted
+        AgentAccount.Call[] memory calls = new AgentAccount.Call[](1);
+        calls[0] = AgentAccount.Call(address(acct), AgentAccount.grantSession.selector);
+        vm.prank(root);
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                AgentAccount.CallNotAllowed.selector, address(acct), AgentAccount.grantSession.selector
+            )
+        );
+        acct.grantSession(agent, 0, uint48(block.timestamp + 1), POLICY, calls, new AgentAccount.Limit[](0));
+    }
+
+    function test_windowAndRevocation() public {
+        vm.warp(block.timestamp + 1 days + 1);
+        vm.expectRevert(AgentAccount.SessionInactive.selector);
+        _agentCall(address(usdg), abi.encodeCall(IERC20.approve, (address(escrow), 1)));
+        _grant(1_000e6, 1_500e6);
+        _agentCall(address(usdg), abi.encodeCall(IERC20.approve, (address(escrow), 1)));
+        vm.prank(root);
+        acct.revokeSession(agent);
+        vm.expectRevert(AgentAccount.SessionInactive.selector);
+        _agentCall(address(usdg), abi.encodeCall(IERC20.approve, (address(escrow), 1)));
+        assertFalse(acct.isCallAllowed(agent, address(usdg), IERC20.approve.selector));
+    }
+
+    function _op(bytes memory callData) internal view returns (PackedUserOperation memory u) {
+        u.sender = address(acct);
+        u.callData = callData;
+    }
+
+    function test_erc4337Validation() public {
+        bytes32 h = keccak256("userOpHash");
+        bytes memory cd = abi.encodeCall(
+            AgentAccount.executeAsSession,
+            (agent, address(usdg), 0, abi.encodeCall(IERC20.approve, (address(escrow), 5e6)))
+        );
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(agentKey, h);
+        PackedUserOperation memory u = _op(cd);
+        u.signature = abi.encodePacked(bytes1(0x01), r, s, v);
+        vm.prank(ep);
+        uint256 vd = acct.validateUserOp(u, h, 0);
+        assertEq(vd, ERC4337Utils.packValidationData(true, uint48(block.timestamp), uint48(block.timestamp + 1 days)));
+        vm.prank(ep);
+        acct.executeAsSession(agent, address(usdg), 0, abi.encodeCall(IERC20.approve, (address(escrow), 5e6)));
+        assertEq(usdg.allowance(address(acct), address(escrow)), 5e6);
+
+        // session-signed op aimed at an owner function fails validation
+        u.callData = abi.encodeCall(AgentAccount.execute, (agent, 0, ""));
+        vm.prank(ep);
+        assertEq(acct.validateUserOp(u, h, 0), ERC4337Utils.SIG_VALIDATION_FAILED);
+        // session-signed op naming a different agent fails
+        u.callData = abi.encodeCall(AgentAccount.executeAsSession, (stranger, address(usdg), 0, ""));
+        vm.prank(ep);
+        assertEq(acct.validateUserOp(u, h, 0), ERC4337Utils.SIG_VALIDATION_FAILED);
+        // owner-signed op may do anything
+        (v, r, s) = vm.sign(rootKey, h);
+        u.callData = abi.encodeCall(AgentAccount.execute, (agent, 0, ""));
+        u.signature = abi.encodePacked(r, s, v);
+        vm.prank(ep);
+        assertEq(acct.validateUserOp(u, h, 0), ERC4337Utils.SIG_VALIDATION_SUCCESS);
+        // agent key posing as owner fails
+        (v, r, s) = vm.sign(agentKey, h);
+        u.signature = abi.encodePacked(r, s, v);
+        vm.prank(ep);
+        assertEq(acct.validateUserOp(u, h, 0), ERC4337Utils.SIG_VALIDATION_FAILED);
+    }
+}

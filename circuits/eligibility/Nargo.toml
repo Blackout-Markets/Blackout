@@ -1,0 +1,10 @@
+[package]
+name = "eligibility"
+type = "bin"
+authors = ["BLACKOUT"]
+compiler_version = ">=1.0.0"
+
+[dependencies]
+blackout_lib = { path = "../lib" }
+
+poseidon = { tag = "v0.4.0", git = "https://github.com/noir-lang/poseidon" }
