@@ -121,4 +121,4 @@ This endpoint is read-only and needs no key. It returns `{deployed:false}` when 
 the chain. Otherwise it returns the gate, timelock, guardian, `minDelay`, and for each managed contract its
 owner, `gated` and `pendingOwner`. It also returns `queue`: the scheduled ops still live per
 `getTimestamp(id) > 1`, each with `call` (decoded name), `contract`, `readyAt`, `ready` and `txHash`. The
-status page renders this as the Governance panel. An unknown chainId returns 400; an RPC failure returns 502.
+Intended for external dashboards and uptime probes. An unknown chainId returns 400; an RPC failure returns 502.

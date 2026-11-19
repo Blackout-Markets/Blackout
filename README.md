@@ -5,7 +5,7 @@ Source of truth: design notes. Architecture: docs/ARCHITECTURE.md.
 
 ## Status
 
-M0 Foundation is live. The rest is tracked at /status in the app.
+Milestone progress lives in git history and docs/. Monitoring is `GET /api/health` and `GET /api/governance`.
 Privacy labels in the UI come from that same table, so the app never claims more than is built.
 
 ## Layout
@@ -31,6 +31,6 @@ Privacy labels in the UI come from that same table, so the app never claims more
 
 ## Network notes
 
-Some ISP DNS resolvers filter `*.robinhood.com`. When that happens, /status shows
-"RPC unreachable" for testnet. Fixes: use DNS 1.1.1.1 or browser secure DNS, or set `NEXT_PUBLIC_RPC_TESTNET`.
+Some ISP DNS resolvers filter `*.robinhood.com`. When that happens, `/api/health` reports
+the testnet RPC check as failing. Fixes: use DNS 1.1.1.1 or browser secure DNS, or set `NEXT_PUBLIC_RPC_TESTNET`.
 Mainnet falls back to the public endpoint `robinhood.drpc.org`.

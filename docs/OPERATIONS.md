@@ -107,5 +107,5 @@ Preconditions:
 - [ ] `BLACKOUT_WATCH_ACCOUNTS` set for platform-operated agent accounts
 - [ ] API keys rotated (`BLACKOUT_API_KEYS`); no anvil or test key in any env
 - [ ] SECURITY.md with a monitored security contact
-- [ ] Status page and user exit instructions (refund / withdraw) drafted
+- [ ] External uptime probe on `/api/health` (no in-app status page) and user exit instructions (refund / withdraw) drafted
 - [ ] Privacy wording matches what shipped (ARCHITECTURE "Decisions": "BLACKOUT Mode" only with all of brief §15)

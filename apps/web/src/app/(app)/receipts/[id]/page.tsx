@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { chainById, explorerAddressUrl } from "@blackout/chains";
 import type { BlackoutReceipt } from "@blackout/schemas";
 import { lookupReceipt, parseChainId } from "@/lib/server/receipts";
@@ -127,11 +126,7 @@ export default async function ReceiptPage({ params, searchParams }: PageProps<"/
           <p className="font-mono text-xs text-fg-3">NO RECEIPT</p>
           <p className="mt-2 font-mono text-sm text-fg">{result.error}</p>
           <p className="mt-4 text-sm text-fg-2">
-            A receipt exists only after the settlement emitted SettlementReceipt onchain. See{" "}
-            <Link href="/status" className="text-celadon underline-offset-4 hover:underline">
-              system status
-            </Link>
-            .
+            A receipt exists only after the settlement emitted SettlementReceipt onchain.
           </p>
         </div>
       )}

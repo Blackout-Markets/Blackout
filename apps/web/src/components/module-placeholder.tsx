@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { MILESTONES } from "@/lib/capabilities";
 
 /** Honest empty state for protocol modules that are not shipped yet (Phase 0 expected output). */
@@ -13,11 +12,7 @@ export function ModulePlaceholder({ title, milestone, summary }: { title: string
         <p className="font-mono text-xs text-fg-3">STATUS</p>
         <p className="mt-2 font-mono text-sm text-fg">NOT DEPLOYED · {m?.name ?? milestone}</p>
         <p className="mt-4 text-sm text-fg-2">
-          No data is shown here until the module is live on Robinhood Chain Testnet. See{" "}
-          <Link href="/status" className="text-celadon underline-offset-4 hover:underline">
-            system status
-          </Link>
-          .
+          No data is shown here until the module is live on Robinhood Chain Testnet.
         </p>
       </div>
     </main>

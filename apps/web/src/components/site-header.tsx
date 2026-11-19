@@ -8,7 +8,6 @@ const NAV = [
   ["Agents", "/agents"],
   ["Proofs", "/proofs"],
   ["Developers", "/developers"],
-  ["Status", "/status"],
 ] as const;
 
 /** The mark: grooved ribbon with one half twist, celadon. Source: brand file BLACKOUTnoBG.png. */
@@ -46,7 +45,7 @@ export function SiteHeader() {
         <div className="ml-auto flex items-center gap-3">
           <span className="hidden items-center gap-2 rounded-[6px] border border-line px-3 py-[7px] font-mono text-[11px] text-fg-2 md:inline-flex">
             <span aria-hidden className="h-[6px] w-[6px] rounded-full bg-warn" />
-            Testnet 46630 · in build
+            Testnet 46630
           </span>
           <ConnectWallet />
         </div>

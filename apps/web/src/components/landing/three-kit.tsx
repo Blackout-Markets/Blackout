@@ -1,6 +1,6 @@
 "use client";
 
-import { Canvas } from "@react-three/fiber";
+import { Canvas, useThree } from "@react-three/fiber";
 import { Environment, Lightformer } from "@react-three/drei";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
@@ -84,6 +84,19 @@ export function Studio({ intensity = 1 }: { intensity?: number }) {
   );
 }
 
+/**
+ * R3F's setFrameloop("always") only flips state; it does not restart the rAF
+ * loop that went idle while the canvas was on "demand". Without a kick the
+ * scene stays frozen until some input (a click) happens to invalidate it.
+ */
+function LoopKick({ frameloop }: { frameloop: "always" | "demand" }) {
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => {
+    invalidate();
+  }, [frameloop, invalidate]);
+  return null;
+}
+
 type StageProps = {
   className?: string;
   children: ReactNode;
@@ -124,6 +137,7 @@ export function Stage({ className, children, camera = { position: [0, 0, 10], fo
             gl.localClippingEnabled = true;
           }}
         >
+          <LoopKick frameloop={visible && !reduce ? "always" : "demand"} />
           {children}
         </Canvas>
       ) : (

@@ -168,9 +168,6 @@ export default function Home() {
               <Link href="/markets" className="btn-signal">
                 Open the app
               </Link>
-              <Link href="/status" className="btn-ghost">
-                Network status
-              </Link>
             </div>
           </section>
 
@@ -187,9 +184,7 @@ export default function Home() {
               <Link href="/markets" className="hover:text-fg">Markets</Link>
               <Link href="/developers" className="hover:text-fg">Developers</Link>
               <Link href="/proofs" className="hover:text-fg">Proofs</Link>
-              <Link href="/status" className="hover:text-fg">Status</Link>
             </div>
-            <p className="font-mono text-[11px] text-fg-3">Testnet software. Unaudited. Stock Tokens are not available to US persons.</p>
           </div>
         </div>
       </footer>
