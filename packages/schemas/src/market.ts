@@ -17,6 +17,9 @@ export const Market = z.object({
   underlyingType: z.enum(["equity", "etf", "other"]),
   priceFeed: Address.optional(),
   uiMultiplier: DecimalString.optional(),
+  /** Official issuer logo as published by Robinhood's assets registry (cdn.robinhood.com). */
+  logoUrl: z.string().url().optional(),
+  isin: z.string().optional(),
   tradingCapabilities: z.object({
     market: SessionCapability.optional(),
     extended: SessionCapability.optional(),

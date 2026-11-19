@@ -36,6 +36,8 @@ export function toMarkets(assets: RhjAsset[]): Market[] {
         decimals: a.tokenDecimals,
         underlyingType: deriveUnderlying(name),
         uiMultiplier: a.currentMultiplier || undefined,
+        logoUrl: a.logoUrl || undefined,
+        isin: a.isin || undefined,
         tradingCapabilities: {
           market: a.tradingCapabilities.market,
           extended: a.tradingCapabilities.extended,

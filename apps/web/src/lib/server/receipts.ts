@@ -12,8 +12,9 @@ import { createPublicClient, fallback, http, type Address, type Hex, type Public
 const DEPLOYMENTS = resolve(process.cwd(), "../../contracts/deployments");
 
 const RPC_OVERRIDE: Record<number, string | undefined> = {
-  [robinhoodTestnet.id]: process.env.NEXT_PUBLIC_RPC_TESTNET || undefined,
-  [robinhoodMainnet.id]: process.env.NEXT_PUBLIC_RPC_MAINNET || undefined,
+  // RPC_TESTNET / RPC_MAINNET are server-only: keyed provider URLs must never reach the browser bundle.
+  [robinhoodTestnet.id]: process.env.RPC_TESTNET || process.env.NEXT_PUBLIC_RPC_TESTNET || undefined,
+  [robinhoodMainnet.id]: process.env.RPC_MAINNET || process.env.NEXT_PUBLIC_RPC_MAINNET || undefined,
   [localAnvil.id]: process.env.RPC_LOCAL || undefined,
 };
 
