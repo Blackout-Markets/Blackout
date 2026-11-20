@@ -44,7 +44,7 @@ export default async function MarketDetail({ params, searchParams }: PageProps<"
 
       <div className="mt-6 flex flex-wrap items-end justify-between gap-6">
         <div className="flex items-center gap-4">
-          <TokenLogo src={m.logoUrl} symbol={m.symbol} size={56} />
+          <TokenLogo src={m.logoUrl ? `/api/logo/${m.tokenAddress}` : undefined} symbol={m.symbol} size={56} />
           <div>
             <h1 className="flex items-center gap-3 text-3xl font-semibold tracking-tight">
               {m.symbol}

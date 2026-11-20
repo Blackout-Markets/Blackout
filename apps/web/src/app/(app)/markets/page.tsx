@@ -92,7 +92,7 @@ export default async function MarketsPage({ searchParams }: PageProps<"/markets"
                 className="group flex h-full flex-col rounded-lg border border-line bg-ink-925 p-4 transition-colors hover:border-line-strong hover:bg-ink-900"
               >
                 <div className="flex items-center gap-3">
-                  <TokenLogo src={m.logoUrl} symbol={m.symbol} />
+                  <TokenLogo src={m.logoUrl ? `/api/logo/${m.tokenAddress}` : undefined} symbol={m.symbol} />
                   <div className="min-w-0 flex-1">
                     <p className="flex items-center gap-2 font-mono text-sm font-semibold text-fg">
                       {m.symbol}
