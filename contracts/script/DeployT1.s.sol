@@ -11,6 +11,7 @@ import {
     SettlementCondition,
     TimeCondition
 } from "../src/conditions/Conditions.sol";
+import {Accounts} from "./lib/Accounts.sol";
 import {Script, console2} from "forge-std/Script.sol";
 
 /// @notice Deploys the T1 settlement core and writes deployments/chain-<id>.json.
@@ -33,7 +34,7 @@ contract DeployT1 is Script {
         if (block.chainid == MAINNET) {
             require(keccak256(bytes(vm.envOr("I_UNDERSTAND_MAINNET", string("")))) == keccak256("yes"), "mainnet guard");
             require(bytes(vm.envOr("AUDIT_REF", string(""))).length != 0, "AUDIT_REF required on mainnet");
-            require(owner != address(0) && owner.code.length != 0, "OWNER must be a Safe on mainnet");
+            require(Accounts.isContract(owner), "OWNER must be a Safe on mainnet (EOA or EIP-7702 account)");
         }
 
         uint256 deployBlock = _l2BlockNumber();

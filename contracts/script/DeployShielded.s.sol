@@ -14,6 +14,7 @@ import {ShieldedVault} from "../src/shielded/ShieldedVault.sol";
 import {HonkVerifier, IVerifier} from "../src/shielded/TransactVerifier.sol";
 import {MockPriceFeed} from "../test/mocks/MockPriceFeed.sol";
 import {MockToken} from "../test/mocks/MockToken.sol";
+import {Accounts} from "./lib/Accounts.sol";
 import {Script, console2} from "forge-std/Script.sol";
 
 /// @notice Deploys the T3 shielded vault + its UltraHonk verifier, the T4 ProofRegistry (transact type registered)
@@ -41,7 +42,7 @@ contract DeployShielded is Script {
         if (block.chainid == MAINNET) {
             require(keccak256(bytes(vm.envOr("I_UNDERSTAND_MAINNET", string("")))) == keccak256("yes"), "mainnet guard");
             require(bytes(vm.envOr("AUDIT_REF", string(""))).length != 0, "AUDIT_REF required on mainnet");
-            require(owner != address(0) && owner.code.length != 0, "OWNER must be a Safe on mainnet");
+            require(Accounts.isContract(owner), "OWNER must be a Safe on mainnet (EOA or EIP-7702 account)");
         }
         require(!testToken || block.chainid == LOCAL, "test token is local-only");
 

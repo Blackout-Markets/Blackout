@@ -69,3 +69,4 @@ circuits/**/proofs/
 
 # local design references / QA screenshots
 refs/
+contracts/deployments/rehearsal-4663/

@@ -27,6 +27,11 @@ crashes on them (constant folding). They are covered by the real-proof forge tes
 2. Explicit zero init of two accumulators (`CompositeCondition.hits`, `ShieldedVault.publicAsset`). No behaviour change.
 3. `ws` 8.18 (two advisories, pulled by a wallet connector) pinned to ^8.21 via `pnpm.overrides`.
 
+- Mainnet owner/guardian guard accepted EIP-7702 EOAs (found by the mainnet fork rehearsal: the anvil test accounts
+  carry a 7702 delegation on 4663, so `code.length != 0` let a plain key pass as "Safe"). Deploy scripts now use
+  `script/lib/Accounts.sol` `isContract` (rejects `0xef0100 || delegate`), and `preflight.sh` treats such code as an
+  EOA. Locked by `script/rehearse-mainnet.sh` ("EOA owner refused").
+
 ## Triaged Slither findings (annotated in source)
 
 | detector | where | why it is acceptable |

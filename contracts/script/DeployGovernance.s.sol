@@ -5,6 +5,7 @@ import {SettlementFactory} from "../src/SettlementFactory.sol";
 import {AdminGate} from "../src/governance/AdminGate.sol";
 import {ProofRegistry} from "../src/proofs/ProofRegistry.sol";
 import {ShieldedVault} from "../src/shielded/ShieldedVault.sol";
+import {Accounts} from "./lib/Accounts.sol";
 import {TimelockController} from "@openzeppelin/contracts/governance/TimelockController.sol";
 import {Script, console2} from "forge-std/Script.sol";
 import {stdJson} from "forge-std/StdJson.sol";
@@ -30,7 +31,10 @@ contract DeployGovernance is Script {
         address guardian = vm.envOr("GUARDIAN", address(0));
         uint256 delay = vm.envOr("MIN_DELAY", uint256(2 days));
         require(guardian != address(0), "GUARDIAN required");
-        require(block.chainid == LOCAL || guardian.code.length != 0, "GUARDIAN must be a Safe off-local");
+        require(
+            block.chainid == LOCAL || Accounts.isContract(guardian),
+            "GUARDIAN must be a Safe off-local (EOA or EIP-7702 account)"
+        );
         require(block.chainid == LOCAL || delay >= 1 days, "MIN_DELAY < 1 day off-local");
 
         vm.startBroadcast();

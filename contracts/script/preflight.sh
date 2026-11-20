@@ -18,6 +18,8 @@ bad() { printf '  FAIL  %s\n' "$1"; fail=1; }
 get() { python3 -c "import json,sys;print(json.load(open('$1')).get('$2') or '')"; }
 call() { cast call "$1" "$2" ${3:-} --rpc-url "$RPC_URL" 2>/dev/null || echo ERR; }
 lc() { tr '[:upper:]' '[:lower:]'; }
+# real contract? An EIP-7702-delegated EOA has code 0xef0100<delegate>: still a single key, so not a Safe.
+is_contract() { local c; c=$(cast code "$1" --rpc-url "$RPC_URL" 2>/dev/null | lc); [ -n "$c" ] && [ "$c" != 0x ] && [ "${c:0:8}" != 0xef0100 ]; }
 
 echo "chain $CHAIN ($RPC_URL)"
 [ -f "$T1" ] || { echo "no $T1"; exit 1; }
@@ -48,7 +50,7 @@ check_owner() { # file contractName
   [ "$own" = "$want" ] && ok "$2 owner = recorded owner" || bad "$2 owner $own != recorded $want"
   [ "$pend" = 0x0000000000000000000000000000000000000000 ] && ok "$2 no pending transfer" || bad "$2 pendingOwner $pend has not accepted"
   if [ "$MAINNET" = --mainnet ]; then
-    [ "$(cast code "$own" --rpc-url "$RPC_URL")" != "0x" ] && ok "$2 owner is a contract" || bad "$2 owner $own is an EOA"
+    is_contract "$own" && ok "$2 owner is a contract" || bad "$2 owner $own is an EOA (or EIP-7702 account)"
   fi
 }
 check_owner "$T1" SettlementFactory
@@ -64,7 +66,7 @@ if [ -f "$GOV" ]; then
   [ "$d" = "$(get "$GOV" minDelay)" ] && ok "timelock delay $d s" || bad "timelock delay $d != recorded"
   if [ "$MAINNET" = --mainnet ]; then
     [ "$d" -ge 86400 ] 2>/dev/null && ok "timelock delay >= 1 day" || bad "timelock delay $d < 1 day"
-    [ "$(cast code "$(get "$GOV" guardian)" --rpc-url "$RPC_URL")" != "0x" ] && ok "guardian is a contract" || bad "guardian is an EOA"
+    is_contract "$(get "$GOV" guardian)" && ok "guardian is a contract" || bad "guardian is an EOA (or EIP-7702 account)"
   fi
 elif [ "$MAINNET" = --mainnet ]; then
   bad "no $GOV: owner changes are not timelocked"

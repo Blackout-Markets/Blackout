@@ -78,8 +78,14 @@ Preconditions:
 - Every finding closed or accepted in SECURITY_REVIEW.
 - Testnet (46630) running for at least 2 weeks with monitoring live.
 
+0. Rehearse on a fork first: `RH_MAINNET_RPC_URL=… ./script/rehearse-mainnet.sh` (local anvil fork of 4663, never
+   broadcasts). It creates a 2-of-3 Safe, runs DeployShielded → DeployT1 → DeployGovernance with the mainnet guards and
+   the real TSLA/AMZN/NVDA Stock Tokens, requires `preflight.sh --mainnet` to pass, then proves through Safe
+   `execTransaction`s that the deployer has no power, a cap can be tightened instantly, a raise via the guardian path
+   reverts, and a raise via the timelock only executes after 48 h. Must end `rehearsal PASSED` on the release commit.
 1. Owner: a Safe, at least 2-of-3, signers on hardware wallets. The deploy scripts refuse an EOA owner on
-   mainnet (`OWNER must be a Safe`).
+   mainnet (`OWNER must be a Safe`). An EIP-7702-delegated EOA (code `0xef0100…`) counts as an EOA in the scripts
+   and in preflight: it is still one private key.
 2. Deploy from a fresh deployer key that has no other role:
    `I_UNDERSTAND_MAINNET=yes AUDIT_REF=<id> OWNER=<safe> ASSETS=… forge script script/DeployT1.s.sol …`,
    then the same for `DeployShielded.s.sol` with `CAPS`. Start the caps low and raise them in steps.
@@ -101,6 +107,7 @@ Preconditions:
 - [ ] Testnet run ≥ 2 weeks, no unresolved critical alert
 - [ ] AdminGate + timelock deployed; the gate owns all three contracts; a timelocked cap raise was rehearsed on testnet
 - [ ] Owner Safe set up; signers tested a dry-run `setDepositCap` on testnet
+- [ ] `rehearse-mainnet.sh` PASSED on the release commit (fork of 4663)
 - [ ] `preflight.sh --mainnet` PASSED (paste output into the release notes)
 - [ ] Contracts verified on the explorer
 - [ ] `BLACKOUT_ALERT_WEBHOOK_URL` routes to an on-call channel; a test alert was received
