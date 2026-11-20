@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { MILESTONES } from "@/lib/capabilities";
+import { Redacted } from "./redacted";
 
 /**
  * Release path as a rail that fills while you scroll. Each milestone is a
@@ -69,7 +70,7 @@ export function ReleaseRail() {
       {rows.map((r, i) => {
         const reached = progress >= (i + 0.5) / n;
         return (
-          <li key={r.id} className="relative grid grid-cols-[52px_1fr_auto] items-baseline gap-3 border-b sm:grid-cols-[80px_1fr_auto] sm:gap-6 border-line py-5">
+          <li key={r.id} className="relative grid grid-cols-[52px_1fr_auto] items-baseline gap-3 border-b border-line py-5 sm:grid-cols-[80px_1fr_auto] sm:gap-6">
             <span
               aria-hidden
               className={
@@ -78,17 +79,15 @@ export function ReleaseRail() {
               }
             />
             <span className="font-mono text-[13px] text-fg-3">{r.id}</span>
-            <span className="relative justify-self-start text-[15px] text-fg">
+            <Redacted
+              sealed={r.sealed || !reached}
+              origin="right"
+              className="justify-self-start text-[15px] text-fg"
+              barClassName="inset-x-[-4px] inset-y-[2px] bg-paper"
+              sealTransition="transform 520ms cubic-bezier(.7,0,.2,1)"
+            >
               {r.name}
-              <span
-                aria-hidden
-                className="absolute inset-x-[-4px] inset-y-[2px] origin-right bg-paper"
-                style={{
-                  transform: `scaleX(${r.sealed || !reached ? 1 : 0})`,
-                  transition: "transform 520ms cubic-bezier(.7,0,.2,1)",
-                }}
-              />
-            </span>
+            </Redacted>
             <span className={"label whitespace-nowrap " + (r.live ? "text-celadon" : "")}>{r.status}</span>
           </li>
         );

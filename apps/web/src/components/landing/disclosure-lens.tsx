@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Redacted } from "./redacted";
 import { useInView } from "./use-in-view";
 
 /**
@@ -29,20 +30,18 @@ const PROOF_TEXT: Record<string, string> = {
   "Policy that allowed it": "proven: within policy",
 };
 
-function Value({ text, hidden, delay }: { text: string; hidden: boolean; delay: number }) {
+function Value({ text, hidden, delay, onReveal }: { text: string; hidden: boolean; delay: number; onReveal: () => void }) {
   return (
-    <span className="relative inline-block font-mono text-[13px] text-fg">
-      <span>{text}</span>
-      <span
-        aria-hidden
-        className="absolute inset-x-[-4px] inset-y-[1px] origin-left bg-paper"
-        style={{
-          transform: `scaleX(${hidden ? 1 : 0})`,
-          transition: `transform 480ms cubic-bezier(.7,0,.2,1) ${delay}ms`,
-        }}
-      />
-      {hidden && <span className="sr-only"> (hidden)</span>}
-    </span>
+    <Redacted
+      sealed={hidden}
+      onReveal={onReveal}
+      className="inline-block font-mono text-[13px] text-fg"
+      barClassName="inset-x-[-4px] inset-y-[1px] bg-paper"
+      sealTransition={`transform 480ms cubic-bezier(.7,0,.2,1) ${delay}ms`}
+    >
+      {text}
+      {hidden && <span className="sr-only"> (hidden from this party)</span>}
+    </Redacted>
   );
 }
 
@@ -111,7 +110,7 @@ export function DisclosureLens() {
                   {v === "proof" ? (
                     <span className="font-mono text-[13px] text-celadon">{PROOF_TEXT[f.name]}</span>
                   ) : (
-                    <Value text={f.value} hidden={v === "hidden"} delay={i * 70} />
+                    <Value text={f.value} hidden={v === "hidden"} delay={i * 70} onReveal={() => setPinned(true)} />
                   )}
                 </dd>
               </div>

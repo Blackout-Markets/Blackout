@@ -1,5 +1,6 @@
 "use client";
 
+import { Redacted } from "./redacted";
 import { useInView } from "./use-in-view";
 
 /**
@@ -22,17 +23,14 @@ export function ClosingLine() {
           }}
         />
       </span>
-      <span className="relative whitespace-nowrap">
+      <Redacted
+        sealed={on}
+        className="whitespace-nowrap"
+        barClassName="inset-x-[-0.04em] top-[0.24em] bottom-[0.16em] bg-paper"
+        sealTransition="transform 520ms cubic-bezier(.7,0,.2,1) 1250ms"
+      >
         read
-        <span
-          aria-hidden
-          className="absolute inset-x-[-0.04em] top-[0.24em] bottom-[0.16em] origin-left bg-paper"
-          style={{
-            transform: on ? "scaleX(1)" : "scaleX(0)",
-            transition: "transform 520ms cubic-bezier(.7,0,.2,1) 1250ms",
-          }}
-        />
-      </span>
+      </Redacted>
       .
     </h2>
   );
