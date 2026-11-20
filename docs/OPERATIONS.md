@@ -116,3 +116,24 @@ Preconditions:
 - [x] SECURITY.md with a monitored security contact (blackouttt@proton.me)
 - [ ] External uptime probe on `/api/health` (no in-app status page) and user exit instructions (refund / withdraw) drafted
 - [ ] Privacy wording matches what shipped (ARCHITECTURE "Decisions": "BLACKOUT Mode" only with all of brief §15)
+
+## On-chain monitor
+
+`contracts/script/monitor.py` is read-only (no keys). Each run checks invariants (every owned contract owned by the
+AdminGate, no pending transfer, gate wired to the recorded timelock/guardian, timelock delay unchanged) and classifies
+every event of the deployment in a block window:
+
+- CRITICAL: ownership moves, timelock role/delay changes, anything executed through the gate, RPC/log failures
+- WARN: allow-list additions, cap raises, proof types registered/activated, timelock calls scheduled (review within the
+  delay), refunds/cancels at or above `MONITOR_REFUND_THRESHOLD` (default 3)
+- INFO: settlement and vault activity counts
+
+Exit 0 OK / 1 WARN / 2 CRITICAL. Run it from cron, resuming with a state file, alerts to Discord/Slack:
+
+    */5 * * * * cd contracts && RPC_URL=… LOGS_RPC_URL=https://rpc.testnet.chain.robinhood.com \
+      ALERT_WEBHOOK_URL=… python3 script/monitor.py --chain 46630 --state ~/.blackout-monitor.46630
+
+`LOGS_RPC_URL` should allow wide `eth_getLogs` ranges (Robinhood public RPC: 100k blocks; Alchemy free: 10, still works
+by auto-splitting but slowly). On the testnet history the monitor reproduces every admin action: deploy ownership,
+module/condition/asset listings, caps, proof types, the governance handover; a quiet window reports `monitor OK`.
+
