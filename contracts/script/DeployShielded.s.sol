@@ -45,7 +45,7 @@ contract DeployShielded is Script {
         }
         require(!testToken || block.chainid == LOCAL, "test token is local-only");
 
-        uint256 deployBlock = block.number;
+        uint256 deployBlock = _l2BlockNumber();
         vm.startBroadcast();
         (, address deployer,) = vm.readCallers();
 
@@ -106,5 +106,12 @@ contract DeployShielded is Script {
         proofs.registerProofType(keccak256("blackout.proof.price-limit.v1"), priceLimit);
         vm.serializeAddress("t3", "PriceLimitVerifier", address(priceLimit));
         vm.serializeAddress("t3", "PriceLimitCondition", address(new PriceLimitCondition(proofs)));
+    }
+
+    /// On Arbitrum Orbit chains (Robinhood Chain) `block.number` is the L1 block; RPC log queries use the
+    /// L2 number from ArbSys. Read that when the precompile exists, else fall back (anvil, plain EVM).
+    function _l2BlockNumber() internal view returns (uint256) {
+        (bool ok, bytes memory r) = address(100).staticcall(abi.encodeWithSignature("arbBlockNumber()"));
+        return ok && r.length == 32 ? abi.decode(r, (uint256)) : block.number;
     }
 }

@@ -11,6 +11,7 @@ import {
 } from "viem";
 import { AGREEMENT_ENGINE_ABI, BILATERAL_ESCROW_ABI, PROOF_REGISTRY_ABI } from "./abi";
 import { conditionCommitment, proofIdOf, receiptHash, type ConditionArg } from "./hash";
+import { LogRangeError, scanLogs } from "./logs";
 import { proofTypeOf } from "./types";
 
 export type ReceiptContracts = {
@@ -20,6 +21,10 @@ export type ReceiptContracts = {
   proofCondition?: Address;
   /** First block to scan for SettlementReceipt (the deployment block). */
   fromBlock?: bigint;
+  /** Max blocks per eth_getLogs request (providers cap it; Alchemy free tier = 10). Default 10 000. */
+  logRange?: bigint;
+  /** Max eth_getLogs requests per lookup before giving up with UNRECOVERABLE. */
+  maxLogRequests?: number;
 };
 
 export class ReceiptError extends Error {
@@ -60,13 +65,24 @@ export async function buildReceipt(
   const modules = [contracts.escrow, contracts.engine].filter((a): a is Address => !!a);
   if (!modules.length) throw new ReceiptError("no settlement modules configured", "NOT_FOUND");
 
-  const logs = await client.getLogs({
-    address: modules,
-    event: SETTLEMENT_RECEIPT,
-    args: { settlementId },
-    fromBlock: contracts.fromBlock ?? 0n,
-    toBlock: "latest",
-  });
+  // A settlement id emits one SettlementReceipt: scan newest-first in provider-sized windows, stop at the first hit.
+  const fetchLogs = (range: { fromBlock: bigint; toBlock: bigint }) =>
+    client.getLogs({ address: modules, event: SETTLEMENT_RECEIPT, args: { settlementId }, ...range });
+  let logs: Awaited<ReturnType<typeof fetchLogs>>;
+  try {
+    logs = await scanLogs({
+      client,
+      fromBlock: contracts.fromBlock ?? 0n,
+      maxRange: contracts.logRange,
+      maxRequests: contracts.maxLogRequests,
+      newestFirst: true,
+      stop: (found) => found.some((l) => !l.removed),
+      fetch: fetchLogs,
+    });
+  } catch (e) {
+    if (e instanceof LogRangeError) throw new ReceiptError(e.message, "UNRECOVERABLE");
+    throw e;
+  }
   const log = logs.find((l) => !l.removed);
   if (!log || log.blockNumber == null || !log.transactionHash) {
     throw new ReceiptError("no SettlementReceipt for this id (not settled, or wrong chain)", "NOT_SETTLED");

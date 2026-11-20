@@ -36,7 +36,7 @@ export const webhookHub = (g.__blackoutHub ??= (() => {
         for (const [name, addr] of Object.entries({ escrow: c.escrow, engine: c.engine, proofRegistry: c.proofRegistry }))
           if (addr) checks.push(codeCheck(chainId, client, name, addr));
         const head = await client.getBlockNumber();
-        const from = { client, chainId, fromBlock: head + 1n };
+        const from = { client, chainId, fromBlock: head + 1n, logRange: c.logRange };
         const watchers = [watchEscrow(hub, { ...from, escrow: c.escrow })];
         if (c.vault) watchers.push(watchVault(hub, { ...from, vault: c.vault }));
         // AgentAccounts to watch: BLACKOUT_WATCH_ACCOUNTS="0xabc…,0xdef…" (explicit list; topic-only filters are spoofable)

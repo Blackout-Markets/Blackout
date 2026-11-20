@@ -11,6 +11,17 @@ import { createPublicClient, fallback, http, type Address, type Hex, type Public
  */
 const DEPLOYMENTS = resolve(process.cwd(), "../../contracts/deployments");
 
+/**
+ * eth_getLogs block-range cap of the configured provider, per chain (BLACKOUT_LOG_RANGE_<chainId>, else
+ * BLACKOUT_LOG_RANGE). Alchemy free tier = 10; most paid RPCs allow 10 000+. Wider windows that get
+ * rejected are halved automatically, so this only needs to be roughly right.
+ */
+export function logRangeFor(chainId: number): bigint | undefined {
+  const raw = process.env[`BLACKOUT_LOG_RANGE_${chainId}`] ?? process.env.BLACKOUT_LOG_RANGE;
+  const n = raw ? Number(raw) : NaN;
+  return Number.isInteger(n) && n > 0 ? BigInt(n) : undefined;
+}
+
 const RPC_OVERRIDE: Record<number, string | undefined> = {
   // RPC_TESTNET / RPC_MAINNET are server-only: keyed provider URLs must never reach the browser bundle.
   [robinhoodTestnet.id]: process.env.RPC_TESTNET || process.env.NEXT_PUBLIC_RPC_TESTNET || undefined,
@@ -43,6 +54,9 @@ export async function receiptContracts(chainId: number): Promise<(ReceiptContrac
     timelock: gov?.TimelockController as Address | undefined,
     gate: gov?.AdminGate as Address | undefined,
     fromBlock: blocks.length ? BigInt(Math.min(...blocks)) : 0n,
+    logRange: logRangeFor(chainId),
+    // Bound one HTTP lookup: with a 10-block provider cap, 300 requests cover ~3 000 recent blocks.
+    maxLogRequests: Number(process.env.BLACKOUT_LOG_MAX_REQUESTS ?? 300),
   };
 }
 

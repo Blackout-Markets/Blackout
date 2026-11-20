@@ -32,5 +32,16 @@ Privacy labels in the UI come from that same table, so the app never claims more
 ## Network notes
 
 Some ISP DNS resolvers filter `*.robinhood.com`. When that happens, `/api/health` reports
-the testnet RPC check as failing. Fixes: use DNS 1.1.1.1 or browser secure DNS, or set `NEXT_PUBLIC_RPC_TESTNET`.
+the testnet RPC check as failing. Fixes: use DNS 1.1.1.1 or browser secure DNS, or set `RPC_TESTNET`
+(server-only; never put a keyed URL in `NEXT_PUBLIC_*`).
 Mainnet falls back to the public endpoint `robinhood.drpc.org`.
+
+Log queries (receipts, webhook watchers, governance queue) are split into windows of
+`BLACKOUT_LOG_RANGE` blocks (default 10000; per chain `BLACKOUT_LOG_RANGE_46630`), and a window the
+provider rejects as too wide is halved automatically. Alchemy's free tier caps `eth_getLogs` at 10
+blocks: watchers keep up, but a receipt lookup only reaches about `BLACKOUT_LOG_MAX_REQUESTS` (300) x 10
+recent blocks and then answers 422. For full receipt history use an RPC with a wide getLogs range.
+
+Robinhood Chain is an Arbitrum Orbit chain: inside a forge script `block.number` is the L1 block. The
+deploy scripts store the L2 number from ArbSys (`arbBlockNumber()`) as `deployBlock`, which is what log
+queries need.

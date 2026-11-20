@@ -7,7 +7,7 @@
  * Non-2xx or network error -> retried on RETRY_SCHEDULE, then marked failed.
  */
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { BILATERAL_ESCROW_ABI } from "@blackout/proofs";
+import { BILATERAL_ESCROW_ABI, scanLogs } from "@blackout/proofs";
 import { decodeFunctionData, getAddress, keccak256, parseAbi, slice, stringToHex, type Abi, type Address, type Hex, type PublicClient } from "viem";
 
 export const WEBHOOK_EVENTS = [
@@ -250,20 +250,42 @@ export type LogMapper = (log: RawLog, base: { txHash: Hex; blockNumber: number }
  */
 export function watchLogs(
   hub: WebhookHub,
-  opts: { client: PublicClient; address: Address | Address[]; abi: Abi; chainId: number; fromBlock: bigint; kind: string; map: LogMapper; intervalMs?: number },
+  opts: {
+    client: PublicClient;
+    address: Address | Address[];
+    abi: Abi;
+    chainId: number;
+    fromBlock: bigint;
+    kind: string;
+    map: LogMapper;
+    intervalMs?: number;
+    /** Max blocks per eth_getLogs request (provider cap; Alchemy free tier = 10). */
+    logRange?: bigint;
+    /** Max blocks one poll advances; a watcher far behind catches up over several polls. */
+    maxBlocksPerPoll?: bigint;
+  },
 ) {
   let next = opts.fromBlock;
   const st = { kind: opts.kind, chainId: opts.chainId, nextBlock: opts.fromBlock, lastOkAt: 0, lastError: undefined as string | undefined, errors: 0, emitted: 0 };
   const pollOnce = async () => {
     const head = await opts.client.getBlockNumber({ cacheTime: 0 }); // viem caches the head ~4 s; a stale head skips fresh logs
     if (head < next) return 0;
-    const logs = (await opts.client.getContractEvents({ address: opts.address, abi: opts.abi, fromBlock: next, toBlock: head })) as unknown as RawLog[];
+    const span = opts.maxBlocksPerPoll ?? 5_000n;
+    const to = head - next + 1n > span ? next + span - 1n : head;
+    const logs = await scanLogs<RawLog>({
+      client: opts.client,
+      fromBlock: next,
+      toBlock: to,
+      maxRange: opts.logRange,
+      fetch: async (range) =>
+        (await opts.client.getContractEvents({ address: opts.address, abi: opts.abi, ...range })) as unknown as RawLog[],
+    });
     let n = 0;
     for (const l of logs) {
       const m = opts.map(l, { txHash: l.transactionHash, blockNumber: Number(l.blockNumber) });
       if (m && hub.emit(m[0], opts.chainId, m[1], `${l.transactionHash}:${l.logIndex}`)) n++;
     }
-    next = head + 1n;
+    next = to + 1n;
     return n;
   };
   const poll = async () => {
@@ -298,7 +320,7 @@ export function watchLogs(
 }
 export type LogWatcher = ReturnType<typeof watchLogs>;
 
-type WatchOpts = { client: PublicClient; chainId: number; fromBlock: bigint; intervalMs?: number };
+type WatchOpts = { client: PublicClient; chainId: number; fromBlock: bigint; intervalMs?: number; logRange?: bigint; maxBlocksPerPoll?: bigint };
 
 /** T1 escrow logs -> settlement.funded / finalized / refunded. */
 export function watchEscrow(hub: WebhookHub, opts: WatchOpts & { escrow: Address }) {

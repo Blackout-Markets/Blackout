@@ -1,4 +1,5 @@
 import { describeTimelockCall, TIMELOCK_EVENTS_ABI } from "@blackout/api";
+import { scanLogs } from "@blackout/proofs";
 import { parseAbi, toFunctionSelector, type Address, type Hex } from "viem";
 import { clientFor, receiptContracts } from "./receipts";
 
@@ -76,7 +77,12 @@ export async function governanceState(chainId: number): Promise<GovernanceState>
     }),
   );
 
-  const logs = await client.getContractEvents({ address: timelock, abi: TIMELOCK_EVENTS_ABI, eventName: "CallScheduled", fromBlock: c.fromBlock ?? 0n });
+  const logs = await scanLogs({
+    client,
+    fromBlock: c.fromBlock ?? 0n,
+    maxRange: c.logRange,
+    fetch: (range) => client.getContractEvents({ address: timelock, abi: TIMELOCK_EVENTS_ABI, eventName: "CallScheduled", ...range }),
+  });
   const nameOf = new Map(named.map((n) => [n.address.toLowerCase(), n.name]));
   nameOf.set(timelock.toLowerCase(), "TimelockController");
   const now = Number(block.timestamp);
