@@ -135,7 +135,8 @@ Exit 0 OK / 1 WARN / 2 CRITICAL. Run it from cron, resuming with a state file, a
     */5 * * * * cd contracts && RPC_URL=… LOGS_RPC_URL=https://rpc.testnet.chain.robinhood.com \
       ALERT_WEBHOOK_URL=… python3 script/monitor.py --chain 46630 --state ~/.blackout-monitor.46630
 
-`LOGS_RPC_URL` should allow wide `eth_getLogs` ranges (Robinhood public RPC: 100k blocks; Alchemy free: 10, still works
+Scheduled in `.github/workflows/monitor.yml` (testnet, every 15 min, state in the Actions cache, Discord via the
+`ALERT_WEBHOOK_URL` repository secret). `LOGS_RPC_URL` should allow wide `eth_getLogs` ranges (Robinhood public RPC: 100k blocks; Alchemy free: 10, still works
 by auto-splitting but slowly). On the testnet history the monitor reproduces every admin action: deploy ownership,
 module/condition/asset listings, caps, proof types, the governance handover; a quiet window reports `monitor OK`.
 

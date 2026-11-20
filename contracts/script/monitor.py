@@ -199,8 +199,8 @@ def main():
     if refunds >= REFUND_THRESHOLD:
         alert("WARN", f"{refunds} refunds/cancels in window (threshold {REFUND_THRESHOLD})")
     print("activity " + (", ".join(f"{k}={v}" for k, v in sorted(info.items())) or "none"))
-    if st:
-        st.write_text(str(head))
+    if st and not any("logs " in m and "failed" in m for _, m in alerts):
+        st.write_text(str(head))  # never advance past a window whose logs could not be read
 
     rc = 2 if any(s == "CRITICAL" for s, _ in alerts) else 1 if alerts else 0
     print(["monitor OK", "monitor WARN", "monitor CRITICAL"][rc])

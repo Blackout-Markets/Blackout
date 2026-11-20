@@ -1,0 +1,50 @@
+name: monitor
+
+# Read-only on-chain monitor (contracts/script/monitor.py) for the testnet deployment.
+# Alerts go to Discord through the ALERT_WEBHOOK_URL repository secret. The job fails on WARN/CRITICAL so the run
+# also shows red in Actions. Scheduled runs on GitHub are best effort (often 5-20 min late); the state file in the
+# Actions cache makes every run resume after the last scanned block, so nothing is skipped when a run is late.
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+    inputs:
+      blocks:
+        description: "blocks to scan when there is no saved state"
+        default: "50000"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: monitor
+  cancel-in-progress: false
+
+jobs:
+  testnet:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      RPC_URL: https://rpc.testnet.chain.robinhood.com
+      ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+      MONITOR_CHUNK: "100000"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache/restore@v4
+        with:
+          path: .monitor-state
+          key: monitor-46630-${{ github.run_id }}
+          restore-keys: monitor-46630-
+      - name: monitor
+        working-directory: contracts
+        run: python3 script/monitor.py --chain 46630 --blocks "${{ inputs.blocks || '50000' }}" --state ../.monitor-state
+      - uses: actions/cache/save@v4
+        if: always() && hashFiles('.monitor-state') != ''
+        with:
+          path: .monitor-state
+          key: monitor-46630-${{ github.run_id }}
