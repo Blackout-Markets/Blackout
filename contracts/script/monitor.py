@@ -212,7 +212,7 @@ def notify(alerts, chain):
     if not url or not alerts:
         return
     msg = f"BLACKOUT monitor chain {chain}\n" + "\n".join(f"[{s}] {m}" for s, m in alerts)[:1900]
-    req = urllib.request.Request(url, json.dumps({"content": msg, "text": msg}).encode(), {"Content-Type": "application/json"})
+    req = urllib.request.Request(url, json.dumps({"content": msg, "text": msg}).encode(), {"Content-Type": "application/json", "User-Agent": "blackout-monitor (https://github.com/BlackoutMarkets/blackout, 1.0)"})
     try:
         urllib.request.urlopen(req, timeout=15)
     except Exception as e:

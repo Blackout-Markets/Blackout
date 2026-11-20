@@ -13,6 +13,10 @@ on:
       blocks:
         description: "blocks to scan when there is no saved state"
         default: "50000"
+      test_alert:
+        description: "only send a test message to the Discord webhook"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -40,7 +44,12 @@ jobs:
           path: .monitor-state
           key: monitor-46630-${{ github.run_id }}
           restore-keys: monitor-46630-
+      - name: test alert
+        if: inputs.test_alert
+        working-directory: contracts
+        run: python3 -c "import sys; sys.path.insert(0, 'script'); import monitor; monitor.notify([('WARN', 'test alert from GitHub Actions (ignore)')], 46630)"
       - name: monitor
+        if: ${{ !inputs.test_alert }}
         working-directory: contracts
         run: python3 script/monitor.py --chain 46630 --blocks "${{ inputs.blocks || '50000' }}" --state ../.monitor-state
       - uses: actions/cache/save@v4
