@@ -1,0 +1,7 @@
+{
+  "AdminGate": "0x8EB93b38B5eFB2eBDa9644580C8682bE00f67c9E",
+  "TimelockController": "0xc47d2A7278eCEF18DC06c614e61C2364d0Eb31f4",
+  "chainId": 46630,
+  "guardian": "0xE09305576d70B823eA9EBb8873A3Af47D5bFAA4e",
+  "minDelay": 86400
+}

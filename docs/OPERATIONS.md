@@ -47,7 +47,7 @@ Severity follows `/api/health`. A `critical` check is user-visible, and its aler
 is degraded service.
 
 1. Detect. The alert arrives at `BLACKOUT_ALERT_WEBHOOK_URL` (API_SPEC "Health and alerting"), or someone
-   reports it to the security contact (TBD: there is no SECURITY.md yet; see launch checklist).
+   reports it to the security contact (blackouttt@proton.me, see `SECURITY.md`).
 2. Triage within 30 minutes. Decide which case it is:
    (a) infra: RPC down, stale head, watcher or webhook backlog;
    (b) wrong deployment: a `code:` check is failing;
@@ -106,6 +106,6 @@ Preconditions:
 - [ ] `BLACKOUT_ALERT_WEBHOOK_URL` routes to an on-call channel; a test alert was received
 - [ ] `BLACKOUT_WATCH_ACCOUNTS` set for platform-operated agent accounts
 - [ ] API keys rotated (`BLACKOUT_API_KEYS`); no anvil or test key in any env
-- [ ] SECURITY.md with a monitored security contact
+- [x] SECURITY.md with a monitored security contact (blackouttt@proton.me)
 - [ ] External uptime probe on `/api/health` (no in-app status page) and user exit instructions (refund / withdraw) drafted
 - [ ] Privacy wording matches what shipped (ARCHITECTURE "Decisions": "BLACKOUT Mode" only with all of brief §15)

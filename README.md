@@ -40,7 +40,18 @@ Log queries (receipts, webhook watchers, governance queue) are split into window
 `BLACKOUT_LOG_RANGE` blocks (default 10000; per chain `BLACKOUT_LOG_RANGE_46630`), and a window the
 provider rejects as too wide is halved automatically. Alchemy's free tier caps `eth_getLogs` at 10
 blocks: watchers keep up, but a receipt lookup only reaches about `BLACKOUT_LOG_MAX_REQUESTS` (300) x 10
-recent blocks and then answers 422. For full receipt history use an RPC with a wide getLogs range.
+recent blocks and then answers 422. For full receipt history use an RPC with a wide getLogs range. The
+server client is a viem `fallback` (`RPC_TESTNET` first, then the public endpoint), so a request the keyed
+RPC rejects is retried on the public one, which accepts the full range. Leave `BLACKOUT_LOG_RANGE` unset
+unless every configured RPC is capped.
+
+## Testnet (46630)
+
+Contracts: `contracts/deployments/{chain,shielded-chain,governance-chain}-46630.json`. Listed assets are the
+five sample stock tokens from the official faucet (https://faucet.testnet.chain.robinhood.com, 5 of each
+per claim every 24 h): TSLA, AMZN, PLTR, NFLX, AMD, all 18 decimals. Vault deposit cap is 1000 tokens per
+transact. The three owned contracts belong to AdminGate; the guardian is a Safe 1.4.1
+(`0xE09305576d70B823eA9EBb8873A3Af47D5bFAA4e`, 1-of-1) and loosening changes wait 1 day in the timelock.
 
 Robinhood Chain is an Arbitrum Orbit chain: inside a forge script `block.number` is the L1 block. The
 deploy scripts store the L2 number from ArbSys (`arbBlockNumber()`) as `deployBlock`, which is what log
