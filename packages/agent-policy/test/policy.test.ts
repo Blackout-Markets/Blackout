@@ -78,7 +78,9 @@ describe("policy engine (§11.2)", () => {
     const e = logEntry(base, d, "rfq:abc");
     expect(e).toMatchObject({ action: "FUND", allowed: false, reason: "MARKET_NOT_ALLOWED", link: "rfq:abc" });
     const s = JSON.stringify(e).toLowerCase();
-    for (const secret of [NVDA, TSLA, ESCROW, "900"]) expect(s).not.toContain(secret.toLowerCase());
+    for (const secret of [NVDA, TSLA, ESCROW]) expect(s).not.toContain(secret.toLowerCase());
+    // the amount must not leak; hex ids/hashes are random and may contain the digits, so drop them first
+    expect(s.replace(/0x[0-9a-f]+/g, "")).not.toContain("900");
   });
 
   it("derives the onchain grant: only allowed actions/contracts, no withdraw", () => {
