@@ -74,7 +74,9 @@ table: halting new activity or raising caps. They cannot take funds. Rotate with
 ## Mainnet deployment plan
 
 Preconditions:
-- External audit of contracts and circuits, with its report id in `AUDIT_REF`.
+- External audit of contracts and circuits, with its report id in `AUDIT_REF`. Scope: `docs/AUDIT_SCOPE.md`; hand-off
+  bundle (sha256 manifest, toolchain, tests, verifier reproducibility): `contracts/script/audit-bundle.sh`. The audited
+  commit and the release commit must match, or the diff must be reviewed by the auditor.
 - Every finding closed or accepted in SECURITY_REVIEW.
 - Testnet (46630) running for at least 2 weeks with monitoring live.
 
