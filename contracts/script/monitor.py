@@ -18,6 +18,8 @@ scanned block. Getting the RPC wrong is reported as CRITICAL: a silent monitor i
 import argparse, json, os, subprocess, sys, urllib.error, urllib.request
 from pathlib import Path
 
+from alert import notify
+
 ROOT = Path(__file__).resolve().parent.parent
 RPC = os.environ.get("RPC_URL", "")
 LOGS_RPC = os.environ.get("LOGS_RPC_URL") or RPC  # eth_getLogs range limits differ: Alchemy free = 10, RH public = 100k
@@ -208,17 +210,6 @@ def main():
     print(["monitor OK", "monitor WARN", "monitor CRITICAL"][rc])
     notify(alerts, chain)
     return rc
-
-def notify(alerts, chain):
-    url = os.environ.get("ALERT_WEBHOOK_URL")
-    if not url or not alerts:
-        return
-    msg = f"BLACKOUT monitor chain {chain}\n" + "\n".join(f"[{s}] {m}" for s, m in alerts)[:1900]
-    req = urllib.request.Request(url, json.dumps({"content": msg, "text": msg}).encode(), {"Content-Type": "application/json", "User-Agent": "blackout-monitor (https://github.com/BlackoutMarkets/blackout, 1.0)"})
-    try:
-        urllib.request.urlopen(req, timeout=15)
-    except Exception as e:
-        print(f"  webhook failed: {e}")
 
 if __name__ == "__main__":
     sys.exit(main())

@@ -47,7 +47,7 @@ jobs:
       - name: test alert
         if: inputs.test_alert
         working-directory: contracts
-        run: python3 -c "import sys; sys.path.insert(0, 'script'); import monitor; monitor.notify([('WARN', 'test alert from GitHub Actions (ignore)')], 46630)"
+        run: python3 -c "import sys; sys.path.insert(0, 'script'); import alert; alert.notify([('WARN', 'test alert from GitHub Actions (ignore)')], 46630)"
       - name: monitor
         if: ${{ !inputs.test_alert }}
         working-directory: contracts

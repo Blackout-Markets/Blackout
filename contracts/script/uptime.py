@@ -7,7 +7,7 @@ Retries once after 20 s so a single cold start or blip does not page anyone.
 import json, os, sys, time, urllib.error, urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from monitor import notify  # noqa: E402
+from alert import notify  # noqa: E402
 
 
 def probe(url):
@@ -39,7 +39,7 @@ def main():
         rc, msg = probe(url)
     print(f"uptime {base}: {msg}")
     if rc:
-        notify([("CRITICAL" if rc == 2 else "WARN", f"web {base} {msg}")], "web")
+        notify([("CRITICAL" if rc == 2 else "WARN", f"web {base} {msg}")], "uptime")
     return rc
 
 
