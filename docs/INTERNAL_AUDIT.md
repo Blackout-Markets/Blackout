@@ -147,10 +147,17 @@ spending by agents is separately capped by `AgentAccount` (per call and per day)
   state is written before transfers and every external entry point is `nonReentrant`.
 - `CompositeCondition` validates the whole tree against the factory allowlist before evaluating any leaf.
 
+### Circuit constraint coverage
+
+Every assert in `transact`, `funding`, `authorization` and `eligibility` has a negative witness test that breaks only
+that relation and expects the circuit to refuse, with the assert message where it has one:
+`packages/shielded/test/constraints.test.ts` (transact, 10 constraints) and `packages/circuits/test/constraints.test.ts`
+(funding 6, authorization 5, eligibility 6). `price_limit` is covered by its nargo tests. Spot mutation check: deleting
+the funding "duplicate note" assert makes exactly that test fail.
+
 ## Remaining work
 
 1. BO-04 structural fix (decouple transact proofs from the insertion pre-root); client retry is in place.
-2. Negative tests per circuit constraint (each `assert` removed must make a test fail).
-3. Deeper fuzz / invariant runs, and mutation testing of the fund-holding contracts.
-4. Redeploy the testnet contracts that changed (ShieldedVault, BilateralEscrow, ProofRegistry, the eligibility
+2. Deeper fuzz / invariant runs, and mutation testing of the fund-holding contracts.
+3. Redeploy the testnet contracts that changed (ShieldedVault, BilateralEscrow, ProofRegistry, the eligibility
    verifier and the funding v2 verifier/condition) before release, then rebuild the audit bundle at that commit.
