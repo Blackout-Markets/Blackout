@@ -67,7 +67,7 @@ events `Owed` / `Claimed`). The party can claim to another address. Tests:
 `AgreementEngine` moves one party's funds per call (`finalize` to payee, `refund` to payer), so a freeze only affects
 the frozen party itself. No change.
 
-### BO-04 Medium: shielded transactions could be front-run into failure (fixed, not yet redeployed)
+### BO-04 Medium: shielded transactions could be front-run into failure (fixed)
 
 The vault passed `currentRoot()` as the proof's `pre_root` and `nextIndex / 2` as the insert position, so every proof
 was bound to one exact tree state. Any transaction mined first invalidated all pending proofs, and a cheap zero-value
@@ -87,8 +87,10 @@ parameters). Tests:
   the tree merely moved.
 
 Cost: the circuit drops from 15,551 to 9,824 gates; the vault pays 20 Poseidon2 hashes per transact (about 19.4k gas
-each). Residual: a proof still goes stale after 64+ transactions land while it is pending. The 46630 deployment
-(`0x889c…CCa3`) still runs the old circuit/vault until redeployed.
+each). Residual: a proof still goes stale after 64+ transactions land while it is pending. Redeployed on 46630 as
+ShieldedVault `0x3C748fF0d5680e7C5E4C1774F866A26DCfb291cf` (owner AdminGate); live deposit / transfer / double-spend
+rejection / withdraw ran end to end at about 4.1-4.5M gas per transact (was about 3.6M). The previous vault
+`0x889c…CCa3` is retired and keeps 1.5 test TSLA from earlier demos.
 
 ### BO-06 High: funding proofs accepted notes that were already spent (fixed)
 
@@ -177,13 +179,12 @@ counts pull-payment `owed` balances (BO-03).
 
 Chain 46630, commit `839383e`, all owned contracts held by AdminGate `0x8EB93b38B5eFB2eBDa9644580C8682bE00f67c9E`
 (timelock 86400 s), `contracts/script/preflight.sh` passed. Addresses: `contracts/deployments/chain-46630.json` and
-`contracts/deployments/shielded-chain-46630.json` (ShieldedVault `0x889c350761805e10C4bB568B60b208f1f3C0CCa3`,
-BilateralEscrow `0x693cF64F1215625e24d4a916b2C73a0C7d3599AB`, ProofRegistry `0x718E4AaA3Bd3Ac3C27F5A10B8719ed81cC7FD3f8`).
+`contracts/deployments/shielded-chain-46630.json` (ShieldedVault `0x3C748fF0d5680e7C5E4C1774F866A26DCfb291cf`,
+BilateralEscrow `0x693cF64F1215625e24d4a916b2C73a0C7d3599AB`, ProofRegistry `0xAff2139C8BE891025189bC560fc7F40A4CeF43Dc`).
 The earlier deployment is superseded and no longer referenced.
 
 ## Remaining work
 
-1. Redeploy the ShieldedVault + TransactVerifier with the BO-04 structural fix on 46630.
 2. Automated mutation testing (e.g. Gambit) and symbolic checks (Halmos); today only hand mutants.
 3. BO-08 / BO-09 are accepted and documented; revisit before raising mainnet caps.
 4. An independent external audit before mainnet caps are raised beyond the guarded-launch limits.
