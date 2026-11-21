@@ -175,6 +175,23 @@ advances to the submitted post-root, spent nullifiers and roots older than the 6
 Mutants killed: nullifier not marked, withdraw transfer skipped, root not stored. The escrow solvency invariant now
 counts pull-payment `owed` balances (BO-03).
 
+### Automated mutation testing and symbolic checks
+
+Gambit 0.2.1 generated 205 mutants of `ShieldedVault.sol`. Each one ran against the vault, invariant, proof-registry
+and funding suites (`contracts/script/mutation.sh`). First pass: 176 killed, 1 killed by timeout (loop increment
+deleted), 17 survived and 11 not yet run. The survivors were guard paths the real-proof suite never reached: verifier
+returning `false`, duplicate nullifier, `extAmount` bounds, missing token on a public leg, zero-token cap, zero root,
+`WITHDRAW_RESERVE` value, the deposit limit before the reserve, root-history wraparound and `NewCommitment` indices.
+`test/VaultGuards.t.sol` (switchable verifier) now covers each of them. On the second pass all 17 former survivors and
+the 11 remaining mutants were killed: **205/205 killed**. None of the survivors was a bug in the code; they were gaps
+in the tests.
+
+`test/MerkleAppend.t.sol` compares the on-chain incremental append (BO-04) against a full tree recomputation for 1..12
+pairs of random leaves (fuzz, 1024 runs). Halmos 0.3 proves `check_fieldAmountRoundTrip`: for every
+|extAmount| < 2^248 the field encoding is in range and decodes back to the same signed amount. Gambit cannot parse
+the generated assembly in `Poseidon2.sol`, so its mutants are 0. That library is locked instead by the bb.js vectors,
+EMPTY_ROOT and the SDK root parity tests.
+
 ## Testnet deployment of the reviewed code
 
 Chain 46630, commit `839383e`, all owned contracts held by AdminGate `0x8EB93b38B5eFB2eBDa9644580C8682bE00f67c9E`
@@ -185,6 +202,6 @@ The earlier deployment is superseded and no longer referenced.
 
 ## Remaining work
 
-2. Automated mutation testing (e.g. Gambit) and symbolic checks (Halmos); today only hand mutants.
+2. Extend Gambit/Halmos beyond ShieldedVault (escrow, settlement, agent accounts); vault is done.
 3. BO-08 / BO-09 are accepted and documented; revisit before raising mainnet caps.
 4. An independent external audit before mainnet caps are raised beyond the guarded-launch limits.
