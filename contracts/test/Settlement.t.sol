@@ -211,6 +211,19 @@ contract BilateralEscrowTest is Base {
         escrow.cancel(id, t);
     }
 
+    function test_factoryAdminGuards() public {
+        vm.startPrank(owner);
+        vm.expectRevert(SettlementFactory.ZeroAddress.selector);
+        factory.setModule(address(0), true);
+        vm.expectRevert(SettlementFactory.ZeroAddress.selector);
+        factory.setAsset(address(0), true);
+        vm.expectRevert(SettlementFactory.ZeroAddress.selector);
+        factory.setCondition(address(0), true);
+        factory.setAsset(address(nvda), false);
+        vm.stopPrank();
+        assertFalse(factory.isAsset(address(nvda)));
+    }
+
     function test_rejectsTamperedTerms() public {
         BilateralEscrow.Terms memory t = _terms(7_200e6, 40e18);
         vm.prank(buyer);

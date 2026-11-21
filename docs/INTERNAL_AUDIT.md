@@ -198,6 +198,17 @@ The same runner (`script/mutation.sh <file> <suites>`) was then pointed at the s
 `Expired` handling widened); `test/SettlementRegistry.t.sol` now checks all 81 (from, to) state pairs. All four
 former survivors were re-run against the new tests and killed. Totals: **306/306 killed** across the three contracts.
 
+`AgentAccount.sol` (session-key 4337 account): 175 mutants, 141 killed, 34 survived. The survivors were the
+grant-window check, epoch bumps on regrant/revoke (a regranted or revoked session could otherwise revive old call
+grants), the session-signature prefix and signer checks, the `executeAsSession`-only callData check, calldata bounds
+in `_innerData`, the non-token and `transferFrom` paths, `TokenNotGranted`, the daily bucket update and `_today()`
+arithmetic, and `CallFailed` bubbling. Eight new tests in `AgentAccount.t.sol` kill 31 of them. The remaining 3 are
+equivalent mutants: the `granted` early return in `remainingToday` (an ungranted slot is all zeros anyway), the
+`cd.length < 164` and `!ok` guards in `_sessionOpAllowed` (they are covered by later checks that also return
+false), and the `data.length < 4` guard in `_tokenMoveOf` (selector 0 is never a token move).
+`SettlementFactory.sol`: 28 mutants, 24 killed, 4 survived (three zero-address checks and `setAsset(..., false)`),
+all killed by `test_factoryAdminGuards`. Running total: **509 mutants, 506 killed, 3 equivalent, 0 live survivors**.
+
 ## Testnet deployment of the reviewed code
 
 Chain 46630, commit `839383e`, all owned contracts held by AdminGate `0x8EB93b38B5eFB2eBDa9644580C8682bE00f67c9E`
@@ -208,6 +219,7 @@ The earlier deployment is superseded and no longer referenced.
 
 ## Remaining work
 
-2. Extend Gambit to agent accounts, factory and conditions; vault, escrow and registry are done.
+2. Extend Gambit to the condition contracts, AgreementEngine and AdminGate; vault, escrow, registry, factory and
+   agent account are done.
 3. BO-08 / BO-09 are accepted and documented; revisit before raising mainnet caps.
 4. An independent external audit before mainnet caps are raised beyond the guarded-launch limits.
