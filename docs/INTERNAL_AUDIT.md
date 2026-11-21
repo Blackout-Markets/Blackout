@@ -1,13 +1,13 @@
 # BLACKOUT internal security review
 
-Status: IN PROGRESS. This is an internal review by the development team, NOT an independent audit. Do not describe
+Status: ROUND 2 COMPLETE (internally reviewed, unaudited). This is an internal review by the development team, NOT an independent audit. Do not describe
 BLACKOUT as "audited" on the basis of this document.
 
 | | |
 |---|---|
-| Base commit | `dc9718f`; round 1 fixes in `f10c7d1`, round 2 on top |
-| Method | manual line review against the questions in `AUDIT_SCOPE.md`, regression test per fix, slither, full forge suite |
-| Tooling | forge (84 tests), slither via `contracts/script/slither.sh` (0 results, 51 contracts, 59 detectors) |
+| Base commit | `dc9718f`; round 1 `f10c7d1`, round 2 `745b07f`, BO-06 `863d156`, BO-04 `87068fa`, tests `fa247e5` `3665f9c` |
+| Method | manual line review against `AUDIT_SCOPE.md`, regression test per fix (stash-checked against the old code), negative witness test per circuit constraint, invariant fuzzing, hand mutants, slither |
+| Tooling | forge (85 tests incl. 3 invariant suites, 256 runs x 64 depth), vitest (circuits 34, shielded 31), slither via `contracts/script/slither.sh` (0 results, 53 contracts, 59 detectors) |
 
 ## Coverage
 
@@ -164,9 +164,17 @@ advances to the submitted post-root, spent nullifiers and roots older than the 6
 Mutants killed: nullifier not marked, withdraw transfer skipped, root not stored. The escrow solvency invariant now
 counts pull-payment `owed` balances (BO-03).
 
+## Testnet deployment of the reviewed code
+
+Chain 46630, commit `839383e`, all owned contracts held by AdminGate `0x8EB93b38B5eFB2eBDa9644580C8682bE00f67c9E`
+(timelock 86400 s), `contracts/script/preflight.sh` passed. Addresses: `contracts/deployments/chain-46630.json` and
+`contracts/deployments/shielded-chain-46630.json` (ShieldedVault `0x889c350761805e10C4bB568B60b208f1f3C0CCa3`,
+BilateralEscrow `0x693cF64F1215625e24d4a916b2C73a0C7d3599AB`, ProofRegistry `0x718E4AaA3Bd3Ac3C27F5A10B8719ed81cC7FD3f8`).
+The earlier deployment is superseded and no longer referenced.
+
 ## Remaining work
 
 1. BO-04 structural fix (decouple transact proofs from the insertion pre-root); client retry is in place.
-2. Deeper fuzz / invariant runs, and mutation testing of the fund-holding contracts.
-3. Redeploy the testnet contracts that changed (ShieldedVault, BilateralEscrow, ProofRegistry, the eligibility
-   verifier and the funding v2 verifier/condition) before release, then rebuild the audit bundle at that commit.
+2. Automated mutation testing (e.g. Gambit) and symbolic checks (Halmos); today only hand mutants.
+3. BO-08 / BO-09 are accepted and documented; revisit before raising mainnet caps.
+4. An independent external audit before mainnet caps are raised beyond the guarded-launch limits.
