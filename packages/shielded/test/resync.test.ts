@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { isStaleProofError, StaleProofError, transactWithResync, type ResyncSteps } from "../src";
 
-/** A fake vault whose root moves `moves` times under the user before letting the tx through. */
-function fake(opts: { movesWhileProving?: number; revertsOnSend?: number; sendError?: unknown }) {
+const WINDOW = 64n; // ShieldedVault.ROOT_HISTORY_SIZE
+
+/** A fake vault with a root history window; other users' txs advance the root while we prove or send. */
+function fake(opts: { movesWhileProving?: bigint[]; revertsOnSend?: number; sendError?: unknown }) {
   let root = 1n;
   let synced = 0n;
-  let proving = opts.movesWhileProving ?? 0;
+  const proving = [...(opts.movesWhileProving ?? [])];
   let reverts = opts.revertsOnSend ?? 0;
   const log: string[] = [];
   const steps: ResyncSteps<bigint> = {
@@ -15,18 +17,18 @@ function fake(opts: { movesWhileProving?: number; revertsOnSend?: number; sendEr
     },
     build: async () => {
       const r = synced;
-      if (proving-- > 0) root++; // someone else's tx lands while we prove
+      root += proving.shift() ?? 0n; // other txs land while we prove
       log.push("prove");
       return r;
     },
     rootOf: (b) => b,
-    currentRoot: async () => root,
+    isKnownRoot: async (r) => r <= root && root - r < WINDOW,
     send: async () => {
       log.push("send");
       if (opts.sendError) throw opts.sendError;
       if (reverts-- > 0) {
-        root++;
-        throw new Error('The contract function "transact" reverted. Error: InvalidProof()');
+        root += WINDOW;
+        throw new Error('The contract function "transact" reverted. Error: UnknownRoot()');
       }
       return "0xabc";
     },
@@ -41,15 +43,21 @@ describe("transactWithResync (BO-04)", () => {
     expect(log).toEqual(["sync", "prove", "send"]);
   });
 
-  it("re-proves without sending when the root moved during proving", async () => {
-    const { steps, log } = fake({ movesWhileProving: 1 });
+  it("does not re-prove when other txs land but the root is still in the window", async () => {
+    const { steps, log } = fake({ movesWhileProving: [WINDOW - 1n] });
+    expect(await transactWithResync(steps)).toBe("0xabc");
+    expect(log).toEqual(["sync", "prove", "send"]);
+  });
+
+  it("re-proves without sending when the root left the window during proving", async () => {
+    const { steps, log } = fake({ movesWhileProving: [WINDOW] });
     const retries: string[] = [];
     await transactWithResync(steps, { onRetry: (_, r) => retries.push(r) });
     expect(log.filter((x) => x === "send")).toHaveLength(1);
     expect(retries).toEqual(["stale-root"]);
   });
 
-  it("resyncs and resends after a stale-proof revert", async () => {
+  it("resyncs and resends after an UnknownRoot revert", async () => {
     const { steps, log } = fake({ revertsOnSend: 2 });
     expect(await transactWithResync(steps)).toBe("0xabc");
     expect(log.filter((x) => x === "send")).toHaveLength(3);
@@ -60,16 +68,18 @@ describe("transactWithResync (BO-04)", () => {
     await expect(transactWithResync(steps, { maxAttempts: 2 })).rejects.toBeInstanceOf(StaleProofError);
   });
 
-  it("does not retry other reverts", async () => {
-    const err = new Error("reverted: NullifierSpent()");
-    const { steps, log } = fake({ sendError: err });
-    await expect(transactWithResync(steps)).rejects.toBe(err);
-    expect(log.filter((x) => x === "send")).toHaveLength(1);
+  it("does not retry other reverts, including InvalidProof", async () => {
+    for (const msg of ["reverted: NullifierSpent()", "reverted: InvalidProof()"]) {
+      const err = new Error(msg);
+      const { steps, log } = fake({ sendError: err });
+      await expect(transactWithResync(steps)).rejects.toBe(err);
+      expect(log.filter((x) => x === "send")).toHaveLength(1);
+    }
   });
 
-  it("recognises stale errors by selector deep in the cause chain", () => {
+  it("recognises UnknownRoot by selector deep in the cause chain", () => {
     expect(isStaleProofError({ message: "x", cause: { data: "0x8c520116" } })).toBe(true);
-    expect(isStaleProofError({ cause: { data: { errorName: "InvalidProof" } } })).toBe(true);
-    expect(isStaleProofError(new Error("DepositAboveCap()"))).toBe(false);
+    expect(isStaleProofError({ cause: { data: { errorName: "UnknownRoot" } } })).toBe(true);
+    expect(isStaleProofError(new Error("InvalidProof()"))).toBe(false);
   });
 });

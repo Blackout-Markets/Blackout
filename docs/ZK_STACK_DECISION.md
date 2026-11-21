@@ -13,7 +13,7 @@ Why:
 - No circuit-specific trusted setup. UltraHonk uses a universal KZG reference string (Aztec Ignition), so changing the
   circuit does not need a new ceremony. Groth16 would need one per circuit version.
 - EVM verifier is generated, not written by us, and fits under EIP-170 (19,268 bytes runtime).
-- Small circuit: 15,551 gates for the full 2-in / 2-out transact, so proving is fast on a laptop and runs in a browser.
+- Small circuit: 9,824 gates for the full 2-in / 2-out transact, so proving is fast on a laptop and runs in a browser.
 - One toolchain for circuit, prover and verifier, kept in lockstep by `bbup` (nargo 1.0.0 resolves to bb 6.0.0).
 - The vault contract performs no hashing. The proof shows the root transition, so Poseidon2 is never reimplemented
   in Solidity or TypeScript (the SDK calls the same Barretenberg implementation; vectors in tests).
@@ -24,7 +24,7 @@ Measured 2026-11-19 on Apple M1 Pro (8 cores), Chrome, `apps/web` dev server. Ci
 
 | Metric | Value | Source |
 | --- | --- | --- |
-| Circuit size | 15,551 gates (2^14 rows) | `bb gates` |
+| Circuit size | 9,824 gates (2^14 rows) | `bb gates` |
 | Proof size | 8,000 bytes (8,932 bytes calldata incl. args) | `contracts/test/fixtures/shielded.json` |
 | Public inputs | 11 | circuit `main` |
 | Prove, Node, native bb backend | 190 to 320 ms | `pnpm --filter @blackout/shielded fixtures` |

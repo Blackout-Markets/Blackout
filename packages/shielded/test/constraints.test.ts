@@ -96,14 +96,4 @@ describe("transact: every constraint is load-bearing", () => {
     i.public_asset = fieldToHex(BigInt(TOKEN) + 1n);
     await refuses(i, /asset/);
   });
-  it("pre root", async () => {
-    const i = valid();
-    i.pre_root = fieldToHex(3n);
-    await refuses(i, /pre root/);
-  });
-  it("post root", async () => {
-    const i = valid();
-    i.post_root = fieldToHex(3n);
-    await refuses(i, /post root/);
-  });
 });

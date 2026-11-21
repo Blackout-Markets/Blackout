@@ -4,9 +4,9 @@
 //   sum(inputs) + public_amount == sum(outputs)
 // public_amount > 0 is a deposit, "negative" (p - x) a withdrawal, 0 a private transfer.
 //
-// The vault contract never hashes. The proof also shows that appending the two output commitments to the
-// tree at the vault's next free pair moves the root from `pre_root` to `post_root`, so the only hash in the
-// system is Poseidon2 from noir-lang/poseidon, checked here.
+// The proof depends on the tree only through the membership `root` (any of the vault's recent roots). The
+// vault appends the two output commitments itself (Poseidon2 in Solidity, locked to this library), so a
+// proof stays valid when other transactions land first (INTERNAL_AUDIT BO-04).
 //
 // Note       = { asset, amount, owner, blinding }
 // owner      = H(DOM_OWNER, spend_secret)
@@ -63,9 +63,6 @@ pub fn empty_subtree(height: u32) -> Field {
 fn main(
     // public statement (order is the verifier's public-input order)
     root: pub Field,
-    pre_root: pub Field,
-    post_root: pub Field,
-    insert_pair_index: pub Field,
     public_amount: pub Field,
     public_asset: pub Field,
     ext_data_hash: pub Field,
@@ -81,7 +78,6 @@ fn main(
     out_amount: [Field; 2],
     out_owner: [Field; 2],
     out_blinding: [Field; 2],
-    insert_path: [Field; DEPTH - 1],
 ) {
     // ext_data_hash binds recipient / amounts / encrypted outputs to this proof; it is only carried.
     let _ = ext_data_hash;
@@ -112,13 +108,6 @@ fn main(
     // Deposits and withdrawals pin the asset; private transfers keep it hidden (public_asset = 0).
     assert(public_amount * (asset - public_asset) == 0, "asset");
 
-    // Append both outputs at the next free pair: the pair slot was empty under pre_root.
-    assert(root_from(empty_subtree(1), insert_pair_index, insert_path) == pre_root, "pre root");
-    assert(
-        root_from(hash_pair(out_commitments[0], out_commitments[1]), insert_pair_index, insert_path)
-            == post_root,
-        "post root",
-    );
 }
 
 #[test]

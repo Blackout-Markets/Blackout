@@ -44,9 +44,13 @@ contract VaultHandler is Test {
 
     function _proof(bytes32 root) internal returns (ShieldedVault.Proof memory p) {
         p.root = root;
-        p.postRoot = keccak256(abi.encode("post", ++nonce));
+        ++nonce;
         p.nullifiers = [keccak256(abi.encode("n", nonce, 0)), keccak256(abi.encode("n", nonce, 1))];
-        p.commitments = [keccak256(abi.encode("c", nonce, 0)), keccak256(abi.encode("c", nonce, 1))];
+        p.commitments = [_f(keccak256(abi.encode("c", nonce, 0))), _f(keccak256(abi.encode("c", nonce, 1)))];
+    }
+
+    function _f(bytes32 x) internal view returns (bytes32) {
+        return bytes32(uint256(x) % vault.FIELD_SIZE());
     }
 
     function _ext(int256 amt, address recipient) internal view returns (ShieldedVault.ExtData memory e) {
@@ -59,7 +63,7 @@ contract VaultHandler is Test {
         pastRoots.push(vault.currentRoot());
         spent.push(p.nullifiers[0]);
         spent.push(p.nullifiers[1]);
-        lastPostRoot = p.postRoot;
+        lastPostRoot = vault.currentRoot();
         okTxs++;
     }
 

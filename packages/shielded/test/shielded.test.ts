@@ -70,9 +70,6 @@ describe("tree", () => {
       t.path(leaf).forEach((sib, lvl) => (cur = (leaf >> lvl) & 1 ? hashPair(sib, cur) : hashPair(cur, sib)));
       expect(cur).toBe(root);
     }
-    const { pairIndex, path } = t.insertPath();
-    expect(pairIndex).toBe(3);
-    expect(path).toHaveLength(TREE_DEPTH - 1);
   });
 });
 

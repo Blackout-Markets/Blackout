@@ -45,7 +45,7 @@ self.onmessage = async () => {
       extAmount: 100_000000n,
     });
     const p1 = await prover.prove(dep);
-    steps.push({ label: "Prove deposit", ms: t() - t0, detail: "2-in / 2-out, 15,551 gates", ok: true });
+    steps.push({ label: "Prove deposit", ms: t() - t0, detail: "2-in / 2-out, 9,824 gates", ok: true });
     tree.insertPair(dep.commitments[0], dep.commitments[1]);
 
     post({ type: "phase", phase: "Proving transfer" });

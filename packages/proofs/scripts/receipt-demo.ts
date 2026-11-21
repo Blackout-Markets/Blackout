@@ -37,7 +37,6 @@ import {
 
 const LOCAL = 31337;
 const FIELD = 21888242871839275222246405745257275088548364400416034343698204186575808495617n;
-const EMPTY_ROOT = "0x1c8c3ca0b3a3d75850fcd4dc7bf1e3445cd0cfff3ca510630fd90b47e8a24755" as Hex;
 
 const here = dirname(fileURLToPath(import.meta.url));
 const rpc = process.env.RPC_URL ?? "http://127.0.0.1:8545";
@@ -76,13 +75,13 @@ async function send(address: Address, abi: readonly unknown[], functionName: str
 // 1 public inputs of fixture tx 0, rebuilt exactly as ShieldedVault.transact builds them
 const fx = JSON.parse(readFileSync(resolve(here, "../../../contracts/test/fixtures/shielded.json"), "utf8"));
 const vaultAbi = parseAbi([
-  "struct Proof { bytes proof; bytes32 root; bytes32 postRoot; bytes32[2] nullifiers; bytes32[2] commitments; }",
+  "struct Proof { bytes proof; bytes32 root; bytes32[2] nullifiers; bytes32[2] commitments; }",
   "struct ExtData { address recipient; int256 extAmount; address token; bytes encryptedOutput1; bytes encryptedOutput2; }",
   "function transact(Proof p, ExtData e)",
 ]);
 const { args } = decodeFunctionData({ abi: vaultAbi, data: fx.txs[0].calldata as Hex });
 const [p, e] = args as unknown as [
-  { proof: Hex; root: Hex; postRoot: Hex; nullifiers: readonly [Hex, Hex]; commitments: readonly [Hex, Hex] },
+  { proof: Hex; root: Hex; nullifiers: readonly [Hex, Hex]; commitments: readonly [Hex, Hex] },
   { recipient: Address; extAmount: bigint; token: Address; encryptedOutput1: Hex; encryptedOutput2: Hex },
 ];
 const extDataHash = BigInt(
@@ -109,9 +108,6 @@ const extDataHash = BigInt(
 const b32 = (x: bigint) => ("0x" + x.toString(16).padStart(64, "0")) as Hex;
 const pi: Hex[] = [
   p.root,
-  EMPTY_ROOT,
-  p.postRoot,
-  b32(0n),
   b32(e.extAmount),
   b32(BigInt(e.token)),
   b32(extDataHash),

@@ -60,12 +60,6 @@ export class CommitmentTree {
     return this.siblings(0, leafIndex);
   }
 
-  /** Path from the next free pair slot (level 1) to the root: TREE_DEPTH - 1 entries. */
-  insertPath(): { pairIndex: number; path: bigint[] } {
-    const pairIndex = this.leaves.length / 2;
-    return { pairIndex, path: this.siblings(1, pairIndex) };
-  }
-
   private siblings(fromLevel: number, index: number): bigint[] {
     const cache = new Map<string, bigint>();
     const out: bigint[] = [];

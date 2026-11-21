@@ -23,7 +23,6 @@ export type ExtData = {
 export type ProofArgs = {
   proof: Hex;
   root: Hex;
-  postRoot: Hex;
   nullifiers: readonly [Hex, Hex];
   commitments: readonly [Hex, Hex];
 };
@@ -61,6 +60,7 @@ export type TransactPlan = {
   nullifiers: [bigint, bigint];
   commitments: [bigint, bigint];
   root: bigint;
+  /** Root the vault will compute if this transact lands next. Informational: the proof does not depend on it. */
   postRoot: bigint;
 };
 
@@ -107,7 +107,6 @@ export function planTransact(p: {
   if (outNotes.some((n) => n.amount < 0n) || ins.some((i) => i.note.amount < 0n)) throw new Error("negative amount");
 
   const root = p.tree.root();
-  const { pairIndex, path: insertPath } = p.tree.insertPath();
   const zeroPath = Array<bigint>(TREE_DEPTH).fill(0n);
   const inCommitments = ins.map((i) => commitmentOf(i.note));
   const nullifiers = ins.map((i, k) => nullifierOf(p.keys.spendSecret, inCommitments[k]!, BigInt(i.leafIndex))) as [
@@ -116,7 +115,7 @@ export function planTransact(p: {
   ];
   const commitments = outNotes.map(commitmentOf) as [bigint, bigint];
 
-  // post root: the next pair slot filled with the two outputs
+  // expected post root if nothing lands first (the vault appends on-chain; BO-04)
   const after = p.tree.clone();
   after.insertPair(commitments[0], commitments[1]);
   const postRoot = after.root();
@@ -135,9 +134,6 @@ export function planTransact(p: {
   const s = (x: bigint) => fieldToHex(x);
   const inputs: InputMap = {
     root: s(root),
-    pre_root: s(root),
-    post_root: s(postRoot),
-    insert_pair_index: s(BigInt(pairIndex)),
     public_amount: s(publicAmount),
     public_asset: s(publicAsset),
     ext_data_hash: s(edh),
@@ -152,13 +148,9 @@ export function planTransact(p: {
     out_amount: outNotes.map((n) => s(n.amount)),
     out_owner: outNotes.map((n) => s(n.owner)),
     out_blinding: outNotes.map((n) => s(n.blinding)),
-    insert_path: insertPath.map(s),
   };
   const publicInputs = [
     root,
-    root,
-    postRoot,
-    BigInt(pairIndex),
     publicAmount,
     publicAsset,
     edh,
@@ -201,7 +193,6 @@ export class TransactProver {
       args: {
         proof: bytesToHex(proof),
         root: h(plan.root),
-        postRoot: h(plan.postRoot),
         nullifiers: [h(plan.nullifiers[0]), h(plan.nullifiers[1])],
         commitments: [h(plan.commitments[0]), h(plan.commitments[1])],
       },

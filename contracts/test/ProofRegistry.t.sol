@@ -72,18 +72,15 @@ contract ProofRegistryTest is Test {
         ShieldedVault vault = ShieldedVault(json.readAddress(".vault"));
 
         (ShieldedVault.Proof memory p, ShieldedVault.ExtData memory e) = this.decode(json.readBytes(".txs[0].calldata"));
-        bytes32[] memory pi = new bytes32[](11);
+        bytes32[] memory pi = new bytes32[](8);
         pi[0] = p.root;
-        pi[1] = vault.EMPTY_ROOT();
-        pi[2] = p.postRoot;
-        pi[3] = bytes32(0);
-        pi[4] = bytes32(uint256(e.extAmount));
-        pi[5] = bytes32(uint256(uint160(e.token)));
-        pi[6] = vault.extDataHash(e);
-        pi[7] = p.nullifiers[0];
-        pi[8] = p.nullifiers[1];
-        pi[9] = p.commitments[0];
-        pi[10] = p.commitments[1];
+        pi[1] = bytes32(uint256(e.extAmount));
+        pi[2] = bytes32(uint256(uint160(e.token)));
+        pi[3] = vault.extDataHash(e);
+        pi[4] = p.nullifiers[0];
+        pi[5] = p.nullifiers[1];
+        pi[6] = p.commitments[0];
+        pi[7] = p.commitments[1];
 
         vm.prank(owner);
         reg.registerProofType(T_TRANSACT, honk);

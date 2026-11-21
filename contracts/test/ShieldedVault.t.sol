@@ -100,6 +100,38 @@ contract ShieldedVaultTest is Test {
         assertEq(vault.nextIndex(), 6);
     }
 
+    // ---------- on-chain append (BO-04 structural fix) ----------
+
+    function _postRoot(uint256 i) internal view returns (bytes32) {
+        return json.readBytes32(string.concat(".txs[", vm.toString(i), "].postRoot"));
+    }
+
+    /// The vault's Poseidon2 append must reach the same root as the SDK tree after every tx.
+    function test_onChainAppendMatchesSdkRoots() public {
+        _sendOk(0);
+        assertEq(vault.currentRoot(), _postRoot(0));
+        _sendOk(1);
+        assertEq(vault.currentRoot(), _postRoot(1));
+        _sendOk(2);
+        assertEq(vault.currentRoot(), _postRoot(2));
+        _sendOk(4);
+        assertEq(vault.currentRoot(), _postRoot(4));
+        assertEq(vault.nextIndex(), 8);
+    }
+
+    /// A proof made against an older root still lands after another tx moved the tree (was InvalidProof).
+    function test_proofSurvivesTreeMovingFirst() public {
+        _sendOk(0);
+        _sendOk(1);
+        bytes32 provedAgainst = vault.currentRoot();
+        _sendOk(2); // someone else's tx lands first
+        assertTrue(vault.currentRoot() != provedAgainst);
+        uint256 before = token.balanceOf(recipient);
+        _sendOk(4); // Alice's withdrawal, proved against `provedAgainst`
+        assertEq(token.balanceOf(recipient) - before, 40e6);
+        assertEq(token.balanceOf(address(vault)), 35e6);
+    }
+
     function test_privateTransferEmitsNoAmountOrAsset() public {
         _sendOk(0);
         vm.recordLogs();
@@ -198,10 +230,10 @@ contract ShieldedVaultTest is Test {
         assertEq(_call(p, e), ShieldedVault.InvalidProof.selector);
     }
 
-    function test_forgedPostRootRejected() public {
+    function test_nonFieldCommitmentRejected() public {
         (ShieldedVault.Proof memory p, ShieldedVault.ExtData memory e) = this.decode(_tx(0));
-        p.postRoot = bytes32(uint256(p.postRoot) ^ 1);
-        assertEq(_call(p, e), ShieldedVault.InvalidProof.selector);
+        p.commitments[1] = bytes32(uint256(p.commitments[1]) + vault.FIELD_SIZE());
+        assertEq(_call(p, e), ShieldedVault.InvalidCommitment.selector);
     }
 
     function test_forgedNullifierRejected() public {

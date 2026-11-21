@@ -2,6 +2,7 @@
 pragma solidity 0.8.30;
 
 import {ExactTransfer} from "../libraries/ExactTransfer.sol";
+import {Poseidon2} from "./Poseidon2.sol";
 import {IVerifier} from "./TransactVerifier.sol";
 import {Ownable, Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
@@ -12,9 +13,10 @@ import {ReentrancyGuardTransient} from "@openzeppelin/contracts/utils/Reentrancy
 /// @notice Multi-asset shielded pool (brief §9.5). Public ERC-20 in, private notes inside, public ERC-20 out.
 ///         Every state change is one `transact` carrying an UltraHonk proof of the `circuits/transact` statement:
 ///         notes exist under a known root, the caller knows their spend secret, nullifiers are correctly derived,
-///         value is conserved, and the two new commitments are appended at the next free pair.
-/// @dev The contract performs no hashing of notes or tree nodes: the proof shows the root transition
-///      `currentRoot -> postRoot`, so Poseidon2 lives only in the audited Noir library and Barretenberg.
+///         and value is conserved. The vault then appends the two new commitments at the next free pair itself.
+/// @dev The proof depends on the tree only through the membership root, so it stays valid while other
+///      transactions land first (INTERNAL_AUDIT BO-04). Tree nodes are hashed here with Poseidon2.sol, which is
+///      locked to Barretenberg / Noir `Poseidon2::hash` by test vectors (test/Poseidon2.t.sol).
 ///      Events carry commitments, nullifiers and note ciphertexts only. Deposit and withdrawal amounts are public
 ///      by nature (an ERC-20 transfer); private transfers expose neither amount nor asset.
 ///      The owner can only set per-asset deposit caps. Withdrawals never depend on the owner or on a cap.
@@ -36,7 +38,6 @@ contract ShieldedVault is Ownable2Step, ReentrancyGuardTransient {
     struct Proof {
         bytes proof;
         bytes32 root; // membership root, any of the last ROOT_HISTORY_SIZE roots
-        bytes32 postRoot; // root after appending `commitments`
         bytes32[2] nullifiers;
         bytes32[2] commitments;
     }
@@ -58,6 +59,8 @@ contract ShieldedVault is Ownable2Step, ReentrancyGuardTransient {
     bytes32[ROOT_HISTORY_SIZE] public roots;
     uint32 public currentRootIndex;
     uint32 public nextIndex;
+    /// @dev filledSubtrees[h] = last left node written at height h (h = 1 is the pair level), for the append.
+    uint256[TREE_DEPTH] internal filledSubtrees;
 
     event NewCommitment(bytes32 indexed commitment, uint256 indexed index, bytes encryptedOutput);
     event NewNullifier(bytes32 indexed nullifier);
@@ -73,6 +76,7 @@ contract ShieldedVault is Ownable2Step, ReentrancyGuardTransient {
     error InvalidRecipient();
     error TreeFull();
     error InvalidProof();
+    error InvalidCommitment();
 
     constructor(IVerifier verifier_, address owner_) Ownable(owner_) {
         verifier = verifier_;
@@ -109,6 +113,9 @@ contract ShieldedVault is Ownable2Step, ReentrancyGuardTransient {
         if (p.nullifiers[0] == p.nullifiers[1]) revert DuplicateNullifier();
         if (nullifierSpent[p.nullifiers[0]] || nullifierSpent[p.nullifiers[1]]) revert NullifierSpent();
         if (e.extAmount >= MAX_EXT_AMOUNT || e.extAmount <= -MAX_EXT_AMOUNT) revert InvalidExtAmount();
+        if (uint256(p.commitments[0]) >= FIELD_SIZE || uint256(p.commitments[1]) >= FIELD_SIZE) {
+            revert InvalidCommitment();
+        }
         uint256 limit = e.extAmount < 0 ? 2 ** TREE_DEPTH : 2 ** TREE_DEPTH - WITHDRAW_RESERVE;
         if (uint256(nextIndex) + 2 > limit) revert TreeFull();
 
@@ -127,18 +134,15 @@ contract ShieldedVault is Ownable2Step, ReentrancyGuardTransient {
             revert InvalidRecipient();
         }
 
-        bytes32[] memory pi = new bytes32[](11);
+        bytes32[] memory pi = new bytes32[](8);
         pi[0] = p.root;
-        pi[1] = currentRoot();
-        pi[2] = p.postRoot;
-        pi[3] = bytes32(uint256(nextIndex / 2));
-        pi[4] = bytes32(_fieldAmount(e.extAmount));
-        pi[5] = bytes32(publicAsset);
-        pi[6] = extDataHash(e);
-        pi[7] = p.nullifiers[0];
-        pi[8] = p.nullifiers[1];
-        pi[9] = p.commitments[0];
-        pi[10] = p.commitments[1];
+        pi[1] = bytes32(_fieldAmount(e.extAmount));
+        pi[2] = bytes32(publicAsset);
+        pi[3] = extDataHash(e);
+        pi[4] = p.nullifiers[0];
+        pi[5] = p.nullifiers[1];
+        pi[6] = p.commitments[0];
+        pi[7] = p.commitments[1];
         // The generated verifier reverts on most malformed proofs instead of returning false.
         try verifier.verify(p.proof, pi) returns (bool ok) {
             if (!ok) revert InvalidProof();
@@ -157,11 +161,28 @@ contract ShieldedVault is Ownable2Step, ReentrancyGuardTransient {
         nextIndex = index + 2;
         uint32 slot = uint32((currentRootIndex + 1) % ROOT_HISTORY_SIZE);
         currentRootIndex = slot;
-        roots[slot] = p.postRoot;
+        roots[slot] = _appendPair(index / 2, uint256(p.commitments[0]), uint256(p.commitments[1]));
         emit NewCommitment(p.commitments[0], index, e.encryptedOutput1);
         emit NewCommitment(p.commitments[1], index + 1, e.encryptedOutput2);
 
         if (e.extAmount < 0) IERC20(e.token).safeTransfer(e.recipient, uint256(-e.extAmount));
+    }
+
+    /// @dev Incremental Merkle append of one pair at `pairIndex`; returns the new root. Mirrors
+    ///      the SDK CommitmentTree (packages/shielded) (empty leaf = 0, node = Poseidon2(left, right)).
+    function _appendPair(uint256 pairIndex, uint256 left, uint256 right) internal returns (bytes32) {
+        uint256 node = Poseidon2.hash2(left, right);
+        uint256 idx = pairIndex;
+        for (uint256 h = 1; h < TREE_DEPTH; h++) {
+            if (idx & 1 == 0) {
+                filledSubtrees[h] = node;
+                node = Poseidon2.hash2(node, Poseidon2.zero(h));
+            } else {
+                node = Poseidon2.hash2(filledSubtrees[h], node);
+            }
+            idx >>= 1;
+        }
+        return bytes32(node);
     }
 
     function _fieldAmount(int256 a) internal pure returns (uint256) {

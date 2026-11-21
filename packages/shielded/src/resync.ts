@@ -1,17 +1,16 @@
 /**
  * Resync-and-retry for shielded transactions (INTERNAL_AUDIT BO-04).
  *
- * A transact proof is bound to the vault's tree at proving time: its insertion starts from `currentRoot()`, so any
- * other transaction that lands first makes it revert (`InvalidProof`, or `UnknownRoot` once the spent root leaves
- * the history). Funds are never at risk, but without a retry one busy vault (or a griefer paying gas) can keep a user
- * from ever getting through. This helper re-reads the vault, re-proves against the fresh tree and resends, and checks
- * the root before sending so a stale proof costs no gas.
+ * Since the structural BO-04 fix a transact proof depends on the tree only through its membership root, and the
+ * vault accepts any of its last ROOT_HISTORY_SIZE (64) roots. Other transactions landing first no longer invalidate
+ * it. A proof only goes stale when its root has dropped out of that window (64+ transactions landed meanwhile),
+ * which reverts with `UnknownRoot`. This helper checks the root before sending (a stale proof costs no gas) and
+ * otherwise re-syncs, re-proves and resends, a bounded number of times.
  */
 
-/** Selectors of the ShieldedVault errors that mean "the tree moved under this proof". */
+/** Selector of the ShieldedVault error that means "this proof's root left the history window". */
 export const STALE_PROOF_ERRORS = {
   UnknownRoot: "0x8c520116",
-  InvalidProof: "0x09bde339",
 } as const;
 
 export type ResyncSteps<T> = {
@@ -19,21 +18,21 @@ export type ResyncSteps<T> = {
   sync(): Promise<void>;
   /** Plan and prove against the wallet's current tree (re-select notes: a note may have been spent meanwhile). */
   build(): Promise<T>;
-  /** The tree root the built proof starts from (TransactPlan.root). */
+  /** The membership root the built proof uses (TransactPlan.root). */
   rootOf(built: T): bigint;
-  /** ShieldedVault.currentRoot() */
-  currentRoot(): Promise<bigint>;
+  /** ShieldedVault.isKnownRoot(root) */
+  isKnownRoot(root: bigint): Promise<boolean>;
   /** Submit and wait; throws on revert. */
   send(built: T): Promise<`0x${string}`>;
 };
 
 export class StaleProofError extends Error {
   constructor(readonly attempts: number) {
-    super(`shielded tx kept going stale (${attempts} attempts): the vault tree moved before each proof landed`);
+    super(`shielded tx kept going stale (${attempts} attempts): each proof's root left the vault's root history before it landed`);
   }
 }
 
-/** True for a revert caused by the tree moving (by name or selector, anywhere in the error chain). */
+/** True for an `UnknownRoot` revert (by name or selector, anywhere in the error chain). */
 export function isStaleProofError(err: unknown): boolean {
   const seen = new Set<unknown>();
   let e: unknown = err;
@@ -57,8 +56,8 @@ export async function transactWithResync<T>(
   for (let attempt = 1; attempt <= max; attempt++) {
     await steps.sync();
     const built = await steps.build();
-    if ((await steps.currentRoot()) !== steps.rootOf(built)) {
-      // the tree moved while proving: re-prove without paying gas
+    if (!(await steps.isKnownRoot(steps.rootOf(built)))) {
+      // the root already left the history window: re-prove without paying gas
       if (attempt < max) opts.onRetry?.(attempt, "stale-root");
       continue;
     }

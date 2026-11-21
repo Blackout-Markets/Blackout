@@ -6,6 +6,9 @@
  *   2 transfer  Alice spends A -> Bob 60, Alice change 40
  *   3 withdraw  Bob spends his 60 -> 25 to RECIPIENT, Bob change 35
  *   4 double    Alice spends A again (valid proof, already-spent nullifier) -> must revert
+ *   5 late      Alice withdraws her 40 change, proved BEFORE tx 3 landed (older root): must still succeed (BO-04)
+ *
+ * `postRoot` is the SDK's tree root after the tx; forge checks the vault's on-chain append reaches the same root.
  *
  * Addresses are fixed because the proof binds chain id + vault address (extDataHash).
  * Run: pnpm --filter @blackout/shielded fixtures
@@ -34,17 +37,35 @@ const bob = randomShieldedKeys();
 const tree = new CommitmentTree();
 const common = { tree, token: TOKEN, chainId: CHAIN_ID, vault: VAULT };
 
-type Row = { name: string; calldata: `0x${string}`; expect: string; proveMs: number; proofBytes: number };
+type Row = {
+  name: string;
+  calldata: `0x${string}`;
+  expect: string;
+  postRoot: `0x${string}`;
+  proveMs: number;
+  proofBytes: number;
+};
 const rows: Row[] = [];
 
-async function run(name: string, expect: string, plan: ReturnType<typeof planTransact>, apply: boolean) {
+const hex32 = (x: bigint) => `0x${x.toString(16).padStart(64, "0")}` as const;
+
+async function prove(name: string, expect: string, plan: ReturnType<typeof planTransact>): Promise<Row> {
   const t0 = performance.now();
   const { args } = await prover.prove(plan);
   const proveMs = Math.round(performance.now() - t0);
   const calldata = encodeFunctionData({ abi: SHIELDED_VAULT_ABI, functionName: "transact", args: [args, plan.ext] });
-  rows.push({ name, calldata, expect, proveMs, proofBytes: (args.proof.length - 2) / 2 });
-  if (apply) tree.insertPair(plan.commitments[0], plan.commitments[1]);
   console.log(`${name.padEnd(9)} prove ${proveMs} ms`);
+  return { name, calldata, expect, postRoot: hex32(0n), proveMs, proofBytes: (args.proof.length - 2) / 2 };
+}
+
+/** Append a row; `apply` inserts its outputs into the SDK tree and records the resulting root. */
+function push(row: Row, plan: ReturnType<typeof planTransact>, apply: boolean) {
+  if (apply) tree.insertPair(plan.commitments[0], plan.commitments[1]);
+  rows.push({ ...row, postRoot: hex32(tree.root()) });
+}
+
+async function run(name: string, expect: string, plan: ReturnType<typeof planTransact>, apply: boolean) {
+  push(await prove(name, expect, plan), plan, apply);
   return plan;
 }
 
@@ -78,6 +99,17 @@ const tr = await run(
   true,
 );
 
+// tx 5, proved now against the post-transfer root and sent after tx 3 has moved the tree (BO-04)
+const latePlan = planTransact({
+  ...common,
+  keys: alice,
+  inputs: [{ note: tr.outputs[1], leafIndex: 3 }],
+  outputs: [],
+  extAmount: -40n * U,
+  recipient: RECIPIENT,
+});
+const lateRow = await prove("late", "ok", latePlan);
+
 await run(
   "withdraw",
   "ok",
@@ -104,6 +136,8 @@ await run(
   }),
   false,
 );
+
+push(lateRow, latePlan, true);
 
 await prover.destroy();
 
