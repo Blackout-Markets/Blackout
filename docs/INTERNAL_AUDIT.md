@@ -67,16 +67,19 @@ events `Owed` / `Claimed`). The party can claim to another address. Tests:
 `AgreementEngine` moves one party's funds per call (`finalize` to payee, `refund` to payer), so a freeze only affects
 the frozen party itself. No change.
 
-### BO-04 Medium: shielded transactions can be front-run into failure (open, by design)
+### BO-04 Medium: shielded transactions can be front-run into failure (mitigated client-side; structural fix open)
 
 The vault passes `currentRoot()` as the proof's `pre_root` and `nextIndex / 2` as the insert position, so every proof
 is bound to one exact tree state. Any transaction mined first invalidates all pending proofs, which must be rebuilt.
 A cheap zero-value transfer is enough to do this (see BO-02), so an attacker can keep other users' transactions
 failing for as long as they keep paying gas. Funds are not at risk; the flow is delayed.
 
-Mitigation today: none automatic. The SDK wallet can resync the tree from `NewCommitment` events and the user
-proves again; an automatic resync-and-retry in `@blackout/shielded` is a planned client fix. A structural fix (the contract computes the
-append, or an on-chain queue) changes the circuit and the vault and is out of scope for round 1.
+Mitigation (client): `@blackout/shielded` `transactWithResync` resyncs the wallet from vault events, re-proves,
+checks `currentRoot()` before sending (a proof that went stale while proving costs no gas) and resends after an
+`InvalidProof` / `UnknownRoot` revert, up to `maxAttempts` (default 3), then throws `StaleProofError`. Other reverts
+are not retried. Tests: `packages/shielded/test/resync.test.ts`. This absorbs ordinary contention; a griefer who pays
+gas every block can still delay a user. The structural fix (the contract computes the append, or an onchain queue)
+changes the circuit and the vault and remains open.
 
 ### BO-06 High: funding proofs accepted notes that were already spent (fixed)
 
@@ -146,7 +149,7 @@ spending by agents is separately capped by `AgentAccount` (per call and per day)
 
 ## Remaining work
 
-1. BO-04 (client resync-and-retry in `@blackout/shielded`).
+1. BO-04 structural fix (decouple transact proofs from the insertion pre-root); client retry is in place.
 2. Negative tests per circuit constraint (each `assert` removed must make a test fail).
 3. Deeper fuzz / invariant runs, and mutation testing of the fund-holding contracts.
 4. Redeploy the testnet contracts that changed (ShieldedVault, BilateralEscrow, ProofRegistry, the eligibility
