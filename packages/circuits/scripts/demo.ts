@@ -99,7 +99,7 @@ const FCOND_ABI = parseAbi([
   "function isMet(bytes32,bytes) view returns (bool)",
 ]);
 const T = {
-  funding: keccak256(stringToHex("blackout.proof.funding.v1")),
+  funding: keccak256(stringToHex("blackout.proof.funding.v2")),
   authorization: keccak256(stringToHex("blackout.proof.agent-authorization.v1")),
   eligibility: keccak256(stringToHex("blackout.proof.eligibility.v1")),
   price_limit: keccak256(stringToHex("blackout.proof.price-limit.v1")),

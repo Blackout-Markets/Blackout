@@ -9,7 +9,8 @@ use poseidon::poseidon2::Poseidon2;
 pub global DEPTH: u32 = 20;
 pub global DOM_OWNER: Field = 1;
 pub global DOM_NOTE: Field = 2;
-// 3 = DOM_NULLIFIER (transact only)
+// Same value and formula as circuits/transact (which keeps its own copy so its verifier is untouched).
+pub global DOM_NULLIFIER: Field = 3;
 pub global DOM_POLICY: Field = 4;
 pub global DOM_ACTION: Field = 5;
 pub global DOM_CREDENTIAL: Field = 6;
@@ -22,6 +23,10 @@ pub fn owner_of(spend_secret: Field) -> Field {
 
 pub fn note_commitment(asset: Field, amount: Field, owner: Field, blinding: Field) -> Field {
     Poseidon2::hash([DOM_NOTE, asset, amount, owner, blinding], 5)
+}
+
+pub fn nullifier_of(spend_secret: Field, commitment: Field, leaf_index: Field) -> Field {
+    Poseidon2::hash([DOM_NULLIFIER, spend_secret, commitment, leaf_index], 4)
 }
 
 pub fn hash_pair(left: Field, right: Field) -> Field {

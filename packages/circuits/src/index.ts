@@ -4,6 +4,8 @@ import {
   FIELD_MODULUS,
   fieldToBytes,
   fieldToHex,
+  commitmentOf,
+  nullifierOf,
   ownerOf,
   poseidon2,
   PROVER_SRS_SIZE,
@@ -78,7 +80,8 @@ export type FundingNote = { note: Note; leafIndex: number; spendSecret: bigint }
 
 /**
  * Proves sum(notes) >= threshold under `tree.root()` without revealing the notes or the total. At most two notes;
- * consolidate first (a private transfer) if more are needed.
+ * consolidate first (a private transfer) if more are needed. The public inputs carry each note's vault nullifier
+ * (0 for padding / zero-value slots), so the proof is rejected once a counted note is spent (INTERNAL_AUDIT BO-06).
  */
 export function planFunding(p: {
   tree: CommitmentTree;
@@ -86,7 +89,7 @@ export function planFunding(p: {
   threshold: bigint;
   context: bigint;
   notes: FundingNote[];
-}): CircuitPlan & { root: bigint } {
+}): CircuitPlan & { root: bigint; nullifiers: [bigint, bigint] } {
   if (p.notes.length === 0 || p.notes.length > 2) throw new Error("funding takes one or two notes");
   inRange(p.threshold, MAX128, "threshold");
   let total = 0n;
@@ -100,20 +103,25 @@ export function planFunding(p: {
   const zero = Array<bigint>(TREE_DEPTH).fill(0n);
   const slots = [0, 1].map((i) => p.notes[i]);
   const root = p.tree.root();
+  const nullifiers = slots.map((n) =>
+    n && n.note.amount !== 0n ? nullifierOf(n.spendSecret, commitmentOf(n.note), BigInt(n.leafIndex)) : 0n,
+  ) as [bigint, bigint];
   return {
     root,
+    nullifiers,
     inputs: {
       root: s(root),
       asset: s(p.asset),
       threshold: s(p.threshold),
       context: s(p.context),
+      nullifiers: nullifiers.map(s),
       amount: slots.map((n) => s(n?.note.amount ?? 0n)),
       secret: slots.map((n) => s(n?.spendSecret ?? 0n)),
       blinding: slots.map((n) => s(n?.note.blinding ?? 0n)),
       index: slots.map((n, i) => s(BigInt(n?.leafIndex ?? i))),
       path: slots.map((n) => (n ? p.tree.path(n.leafIndex) : zero).map(s)),
     },
-    publicInputs: [root, p.asset, p.threshold, p.context].map(s),
+    publicInputs: [root, p.asset, p.threshold, p.context, ...nullifiers].map(s),
   };
 }
 

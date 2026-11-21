@@ -20,8 +20,14 @@ contract RootBook is IKnownRoots {
         known[r] = k;
     }
 
+    mapping(bytes32 => bool) public nullifierSpent;
+
     function isKnownRoot(bytes32 r) external view returns (bool) {
         return known[r];
+    }
+
+    function spend(bytes32 n) external {
+        nullifierSpent[n] = true;
     }
 }
 
@@ -30,7 +36,7 @@ contract RootBook is IKnownRoots {
 contract ProofCircuitsTest is Test {
     using stdJson for string;
 
-    bytes32 constant T_FUNDING = keccak256("blackout.proof.funding.v1");
+    bytes32 constant T_FUNDING = keccak256("blackout.proof.funding.v2");
     bytes32 constant T_AUTH = keccak256("blackout.proof.agent-authorization.v1");
     bytes32 constant T_ELIG = keccak256("blackout.proof.eligibility.v1");
 
@@ -136,6 +142,35 @@ contract ProofCircuitsTest is Test {
 
         book.set(pi[0], false); // root fell out of the vault's history: stale
         assertFalse(fcond.isMet(0, params));
+    }
+
+    /// BO-06: a funding proof carries its notes' nullifiers. It cannot be recorded once a counted note is spent,
+    /// and a bound proof stops satisfying the condition the moment one is spent.
+    function test_fundingRejectsSpentNotes() public {
+        (bytes memory p, bytes32[] memory pi) = _proof("funding");
+        assertEq(pi.length, 6);
+        assertTrue(pi[4] != 0 && pi[5] != 0 && pi[4] != pi[5]);
+        bytes memory params = abi.encode(pi[1], pi[2], pi[3]);
+        book.set(pi[0], true);
+        reg.submit(T_FUNDING, p, pi, 0, 0);
+        fcond.bind(pi);
+        assertTrue(fcond.isMet(0, params));
+
+        book.spend(pi[5]); // the 40-unit note is spent after binding
+        assertFalse(fcond.isMet(0, params));
+
+        ProofRegistry fresh = new ProofRegistry(owner);
+        FundingVerifier fv = new FundingVerifier(fundingHonk, book);
+        vm.prank(owner);
+        fresh.registerProofType(T_FUNDING, fv);
+        vm.expectRevert(ProofRegistry.InvalidProof.selector);
+        fresh.submit(T_FUNDING, p, pi, 0, 0);
+    }
+
+    function test_fundingNullifierCannotBeSwapped() public view {
+        (bytes memory p, bytes32[] memory pi) = _proof("funding");
+        pi[5] = 0; // pretend the second slot was padding, dodging the spent check
+        assertTrue(_rejects(fundingHonk, p, pi));
     }
 
     /// BO-07: the record of an eligibility proof lapses at the credential's valid_until, even if the submitter

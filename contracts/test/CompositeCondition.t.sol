@@ -30,7 +30,7 @@ contract Reverter is ICondition {
 contract CompositeConditionTest is Test {
     using stdJson for string;
 
-    bytes32 constant T_FUNDING = keccak256("blackout.proof.funding.v1");
+    bytes32 constant T_FUNDING = keccak256("blackout.proof.funding.v2");
     bytes32 constant T_AUTH = keccak256("blackout.proof.agent-authorization.v1");
     bytes32 constant T_ELIG = keccak256("blackout.proof.eligibility.v1");
     bytes32 constant T_PRICE = keccak256("blackout.proof.price-limit.v1");

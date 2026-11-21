@@ -95,7 +95,7 @@ contract DeployShielded is Script {
         FundingVerifier funding = new FundingVerifier(IVerifier(address(new FundingHonk())), vault);
         IVerifier auth = IVerifier(address(new AuthorizationHonk()));
         IVerifier elig = new EligibilityVerifier(IVerifier(address(new EligibilityHonk())));
-        proofs.registerProofType(keccak256("blackout.proof.funding.v1"), funding);
+        proofs.registerProofType(keccak256("blackout.proof.funding.v2"), funding);
         proofs.registerProofType(keccak256("blackout.proof.agent-authorization.v1"), auth);
         proofs.registerProofType(keccak256("blackout.proof.eligibility.v1"), elig);
         FundingCondition fundingCondition = new FundingCondition(proofs, vault);

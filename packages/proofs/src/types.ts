@@ -7,7 +7,7 @@ import { keccak256, stringToHex, type Hex } from "viem";
  */
 export const PROOF_TYPE_LABELS = {
   SHIELDED_TRANSACT: "blackout.proof.shielded-transact.v1",
-  FUNDING: "blackout.proof.funding.v1",
+  FUNDING: "blackout.proof.funding.v2",
   OWNERSHIP: "blackout.proof.ownership.v1",
   ELIGIBILITY: "blackout.proof.eligibility.v1",
   CREDENTIAL: "blackout.proof.credential.v1",

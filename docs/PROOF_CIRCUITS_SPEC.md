@@ -13,22 +13,25 @@ Ethereum prefix). A key is named by `keyId = H(7, x_hi, x_lo, y_hi, y_lo)` (128-
 `context` is a field id of the deal the proof is for: `keccak256(id) mod p`, typically the M2 RFQ terms hash. It
 cannot be the settlement id, since that id is derived from the agreement, which commits to the proof statement.
 
-## Funding — `blackout.proof.funding.v1`
+## Funding — `blackout.proof.funding.v2`
 
-Public `[root, asset, threshold, context]`. Private: up to two notes (amount, spend secret, blinding, leaf, path).
+Public `[root, asset, threshold, context, nullifier0, nullifier1]`. Private: up to two notes (amount, spend secret, blinding, leaf, path).
 
 - each non-zero note is in the tree under `root` and owned by the prover; a zero slot is padding
 - the two leaves differ; amounts and threshold are < 2^128; `sum >= threshold`
+- `nullifier_i` is the note's vault nullifier `H(3, spend_secret, commitment, leaf_index)`, or 0 for a zero slot
 
-Reveals: asset, threshold, the root used. Hides: total, notes, owner, positions.
+Reveals: asset, threshold, the root used, and the nullifiers of the counted notes (which links this proof to the
+later spend of those notes). Hides: total, notes, owner, positions.
 
 Onchain: `FundingVerifier` (the registered verifier) refuses unless `ShieldedVault.isKnownRoot(root)`; otherwise
 anyone could prove funds in a tree they made up. `FundingCondition` (params `(asset, threshold, context)`) is met
 while a bound record is valid and its root is still in the vault's root history. `bind(publicInputs)` is
-permissionless and accepts only registry-valid proofs; a live binding cannot be replaced.
+permissionless and accepts only registry-valid proofs; a live binding cannot be replaced. Both refuse / go false as
+soon as a non-zero nullifier is spent in the vault (INTERNAL_AUDIT BO-06), so the statement is about current funds.
 
-Limits: point-in-time. Nothing is locked or nullified, so the notes can be spent after proving; staleness is bounded
-by the vault's root history. Use escrow when funds must be held. Two notes per proof: consolidate first.
+Limits: nothing is locked, so the notes can be spent after proving; the condition then stops being met. v1 (four
+public inputs, no nullifiers) is retired: it accepted already-spent notes. Use escrow when funds must be held. Two notes per proof: consolidate first.
 
 ## Agent authorization — `blackout.proof.agent-authorization.v1`
 

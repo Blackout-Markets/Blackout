@@ -79,7 +79,8 @@ describe("planners refuse false statements before proving", () => {
     expect(() => planFunding({ ...base, threshold: 141n * U })).toThrow("insufficient");
     expect(() => planFunding({ ...base, threshold: 1n, notes: [notes[0]!, notes[0]!] })).toThrow("duplicate");
     expect(() => planFunding({ ...base, threshold: 1n, notes: [{ ...notes[0]!, spendSecret: 7n }] })).toThrow("own");
-    expect(planFunding({ ...base, threshold: 140n * U }).publicInputs).toHaveLength(4);
+    expect(planFunding({ ...base, threshold: 140n * U }).publicInputs).toHaveLength(6);
+    expect(planFunding({ ...base, threshold: 1n, notes: [notes[0]!] }).nullifiers[1]).toBe(0n);
   });
 
   it("authorization", () => {

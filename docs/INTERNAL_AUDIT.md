@@ -7,7 +7,7 @@ BLACKOUT as "audited" on the basis of this document.
 |---|---|
 | Base commit | `dc9718f`; round 1 fixes in `f10c7d1`, round 2 on top |
 | Method | manual line review against the questions in `AUDIT_SCOPE.md`, regression test per fix, slither, full forge suite |
-| Tooling | forge (82 tests), slither via `contracts/script/slither.sh` (0 results, 51 contracts, 59 detectors) |
+| Tooling | forge (84 tests), slither via `contracts/script/slither.sh` (0 results, 51 contracts, 59 detectors) |
 
 ## Coverage
 
@@ -78,19 +78,21 @@ Mitigation today: none automatic. The SDK wallet can resync the tree from `NewCo
 proves again; an automatic resync-and-retry in `@blackout/shielded` is a planned client fix. A structural fix (the contract computes the
 append, or an on-chain queue) changes the circuit and the vault and is out of scope for round 1.
 
-### BO-06 High: funding proofs accept notes that were already spent (open)
+### BO-06 High: funding proofs accepted notes that were already spent (fixed)
 
-`circuits/funding` proves "I control notes in the tree with root R totalling >= threshold". Spent notes are never
-removed from the tree; spending only records a nullifier. So a user can deposit once, withdraw everything, and keep
-proving the old balance against every later root. The same notes can also back any number of funding proofs at the
-same time. A `FundingCondition` therefore says "this party once held X", not "holds X".
+`circuits/funding` proved "I control notes in the tree with root R totalling >= threshold". Spent notes are never
+removed from the tree; spending only records a nullifier. So a user could deposit once, withdraw everything, and keep
+proving the old balance against every later root, and the same notes could back any number of proofs at once. A
+`FundingCondition` said "this party once held X", not "holds X".
 
-Recommended fix: the circuit outputs each note's nullifier (the transact formula
-`H(DOM_NULLIFIER, secret, commitment, index)`, padding slots excluded) as public inputs; `FundingVerifier` rejects a
-proof whose nullifier is spent in the vault and `FundingCondition.isMet` re-checks it, so the condition goes false the
-moment a note is spent. This changes the circuit, its generated verifier, the SDK prover and the web flow, and is the
-largest open item. Until then, do not present funding proofs as proof of current balance; use escrow when funds must be
-held.
+Fix (proof type bumped to `blackout.proof.funding.v2`): the circuit publishes each counted note's vault nullifier
+`H(DOM_NULLIFIER, secret, commitment, index)`, 0 for a zero-value padding slot (so nobody can grief padding by
+spending a matching dummy note). `FundingVerifier` rejects a proof whose non-zero nullifier is spent
+(`NoteSpent`), and `FundingCondition` stores the nullifiers at `bind` and goes false the moment one is spent.
+Tests: `funding` nargo tests (padding gives 0, wrong nullifier fails), `ProofCircuits.t.sol::test_fundingRejectsSpentNotes`
+(on the old contracts the 6-input proof cannot even be recorded) and `test_fundingNullifierCannotBeSwapped` (zeroing a
+nullifier breaks the proof). Trade-off: revealing the nullifiers links a funding proof to the later spend of the same
+notes. The web app does not produce funding proofs today, so no UI change was needed.
 
 ### BO-07 Medium: an expired credential kept satisfying eligibility conditions (fixed)
 
@@ -144,8 +146,8 @@ spending by agents is separately capped by `AgentAccount` (per call and per day)
 
 ## Remaining work
 
-1. BO-06 fix (funding circuit nullifiers), then BO-04 (client resync-and-retry).
+1. BO-04 (client resync-and-retry in `@blackout/shielded`).
 2. Negative tests per circuit constraint (each `assert` removed must make a test fail).
 3. Deeper fuzz / invariant runs, and mutation testing of the fund-holding contracts.
-4. Redeploy the testnet contracts that changed (ShieldedVault, BilateralEscrow, ProofRegistry and the eligibility
-   verifier) before release, then rebuild the audit bundle at that commit.
+4. Redeploy the testnet contracts that changed (ShieldedVault, BilateralEscrow, ProofRegistry, the eligibility
+   verifier and the funding v2 verifier/condition) before release, then rebuild the audit bundle at that commit.
