@@ -9,7 +9,7 @@ import {AttestationCondition, SettlementCondition, TimeCondition} from "../src/c
 import {ICondition} from "../src/interfaces/ICondition.sol";
 import {Status} from "../src/interfaces/ISettlementRegistry.sol";
 import {ExactTransfer} from "../src/libraries/ExactTransfer.sol";
-import {FeeToken, MockToken} from "./mocks/MockToken.sol";
+import {FeeToken, FreezableToken, MockToken} from "./mocks/MockToken.sol";
 import {Test} from "forge-std/Test.sol";
 
 contract RevertingCondition is ICondition {
@@ -119,6 +119,64 @@ contract BilateralEscrowTest is Base {
 
         vm.expectRevert(BilateralEscrow.DealClosed.selector);
         escrow.refund(id, t);
+    }
+
+    /// BO-03: the seller gets frozen by its own token; the buyer's refund must still go through.
+    function test_frozenPartyDoesNotLockCounterparty() public {
+        FreezableToken frz = new FreezableToken();
+        vm.prank(owner);
+        factory.setAsset(address(frz), true);
+        frz.mint(seller, 10e18);
+        vm.prank(seller);
+        frz.approve(address(escrow), type(uint256).max);
+        BilateralEscrow.Terms memory t = _terms(5e6, 1e18);
+        t.deliverToken = address(frz);
+        vm.prank(seller);
+        bytes32 id = escrow.createAndFund(t);
+        frz.setFrozen(seller, true);
+        vm.prank(buyer);
+        escrow.fund(id, t); // settling is unaffected: the frozen seller only receives usdg
+        assertEq(frz.balanceOf(buyer), 1e18);
+
+        // second deal: seller funds, gets frozen, deal expires; the refund must not revert
+        frz.setFrozen(seller, false);
+        t.salt = bytes32(uint256(1));
+        vm.prank(seller);
+        id = escrow.createAndFund(t);
+        frz.setFrozen(seller, true);
+        vm.warp(t.deadline + 1);
+        vm.prank(stranger);
+        escrow.refund(id, t);
+        assertEq(uint8(registry.statusOf(id)), uint8(Status.Refunded));
+        assertEq(escrow.owed(address(frz), seller), 1e18);
+
+        address fresh = makeAddr("fresh");
+        vm.prank(stranger);
+        vm.expectRevert(BilateralEscrow.NothingOwed.selector);
+        escrow.claim(address(frz), stranger);
+        vm.prank(seller);
+        escrow.claim(address(frz), fresh);
+        assertEq(frz.balanceOf(fresh), 1e18);
+        assertEq(escrow.owed(address(frz), seller), 0);
+    }
+
+    function test_frozenSideDoesNotBlockBuyerRefund() public {
+        FreezableToken frz = new FreezableToken();
+        vm.prank(owner);
+        factory.setAsset(address(frz), true);
+        frz.mint(buyer, 10e18);
+        vm.prank(buyer);
+        frz.approve(address(escrow), type(uint256).max);
+        BilateralEscrow.Terms memory t = _terms(1e18, 1e18);
+        t.payToken = address(frz);
+        vm.prank(buyer);
+        bytes32 id = escrow.createAndFund(t);
+        vm.prank(seller);
+        nvda.approve(address(escrow), 0); // seller never funds
+        frz.setFrozen(buyer, true);
+        vm.prank(seller);
+        escrow.cancel(id, t); // would revert without the fallback
+        assertEq(escrow.owed(address(frz), buyer), 1e18);
     }
 
     function test_cancelReturnsDeposit() public {

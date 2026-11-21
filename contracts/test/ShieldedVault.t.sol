@@ -111,6 +111,37 @@ contract ShieldedVaultTest is Test {
         }
     }
 
+    // ---------- tree capacity (BO-02) ----------
+
+    function _setNextIndex(uint256 n) internal {
+        bytes32 slot = bytes32(uint256(68));
+        uint256 w = uint256(vm.load(address(vault), slot));
+        w = (w & ~(uint256(type(uint32).max) << 32)) | (n << 32);
+        vm.store(address(vault), slot, bytes32(w));
+        assertEq(vault.nextIndex(), n);
+    }
+
+    function test_withdrawReserveKeepsExitsOpen() public {
+        uint256 full = 2 ** vault.TREE_DEPTH();
+        _setNextIndex(full - vault.WITHDRAW_RESERVE());
+        _expectRevert(0, ShieldedVault.TreeFull.selector); // deposit
+        (ShieldedVault.Proof memory pt, ShieldedVault.ExtData memory et) = this.decode(_tx(1));
+        assertEq(et.extAmount, 0);
+        pt.root = vault.currentRoot(); // pass the root check so the capacity gate is what rejects
+        assertEq(_call(pt, et), ShieldedVault.TreeFull.selector); // private transfer
+
+        // a withdrawal passes the capacity gate (this fixture proof is for another tree state, so it then fails)
+        (ShieldedVault.Proof memory p, ShieldedVault.ExtData memory e) = this.decode(_tx(2));
+        assertLt(e.extAmount, 0);
+        p.root = vault.currentRoot();
+        assertEq(_call(p, e), ShieldedVault.InvalidProof.selector);
+
+        _setNextIndex(full - 2);
+        assertEq(_call(p, e), ShieldedVault.InvalidProof.selector);
+        _setNextIndex(full);
+        assertEq(_call(p, e), ShieldedVault.TreeFull.selector);
+    }
+
     // ---------- spend protection ----------
 
     function test_doubleSpendRejected() public {

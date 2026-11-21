@@ -33,3 +33,19 @@ contract FeeToken is MockToken {
         super._update(from, to, value);
     }
 }
+
+/// @dev Can freeze an account, like a compliance-controlled token: frozen accounts cannot receive.
+contract FreezableToken is MockToken {
+    mapping(address => bool) public frozen;
+
+    constructor() MockToken("Freezable", "FRZ", 18) {}
+
+    function setFrozen(address a, bool f) external {
+        frozen[a] = f;
+    }
+
+    function _update(address from, address to, uint256 value) internal override {
+        require(!frozen[to], "frozen");
+        super._update(from, to, value);
+    }
+}

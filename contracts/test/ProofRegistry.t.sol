@@ -135,6 +135,30 @@ contract ProofRegistryTest is Test {
         _submit(_inputs(1), 0);
     }
 
+    /// BO-01: a squatter that front-runs the submission and then revokes it, or gives it a 1 s expiry, must not
+    /// block the statement: the honest prover resubmits and the agreement's condition holds again.
+    function test_squattedRecordCanBeReplaced() public {
+        bytes32[] memory pi = _inputs(7);
+        address squatter = makeAddr("squatter");
+        vm.prank(squatter);
+        bytes32 id = reg.submit(T_MOCK, hex"01", pi, bytes32("junk"), 0);
+        vm.prank(squatter);
+        reg.revoke(id);
+        assertFalse(cond.isMet(bytes32(0), _params(T_MOCK, pi)));
+        assertEq(_submit(pi, 0), id);
+        assertTrue(cond.isMet(bytes32(0), _params(T_MOCK, pi)));
+        assertEq(reg.getRecord(id).submitter, prover);
+        assertEq(reg.getRecord(id).subjectCommitment, bytes32("subject"));
+
+        bytes32[] memory pj = _inputs(8);
+        vm.prank(squatter);
+        reg.submit(T_MOCK, hex"01", pj, 0, uint64(block.timestamp + 1));
+        vm.warp(block.timestamp + 1);
+        assertFalse(cond.isMet(bytes32(0), _params(T_MOCK, pj)));
+        _submit(pj, 0);
+        assertTrue(cond.isMet(bytes32(0), _params(T_MOCK, pj)));
+    }
+
     function test_unknownTypeRejected() public {
         vm.expectRevert(ProofRegistry.UnknownType.selector);
         reg.submit(T_TRANSACT, hex"", _inputs(1), 0, 0);

@@ -96,7 +96,10 @@ contract ProofRegistry is Ownable2Step {
 
         bytes32 psh = publicSignalsHashOf(publicInputs);
         proofId = proofIdOf(proofType, psh);
-        if (_records[proofId].issuedAt != 0) revert AlreadyRecorded();
+        // A live record is final. A revoked or expired one may be replaced: otherwise whoever submits first (e.g. a
+        // front-runner replaying the prover's calldata) could revoke it or give it a 1-second expiry and block the
+        // statement forever, so an agreement committed to it could never finalize (INTERNAL_AUDIT BO-01).
+        if (_records[proofId].issuedAt != 0 && isValid(proofId)) revert AlreadyRecorded();
 
         // Generated Honk verifiers revert on most malformed proofs instead of returning false.
         try t.verifier.verify(proof, publicInputs) returns (bool ok) {
@@ -117,7 +120,8 @@ contract ProofRegistry is Ownable2Step {
         emit ProofVerified(proofId, proofType, psh, subjectCommitment, address(t.verifier), expiresAt);
     }
 
-    /// @notice The submitter may withdraw a record (for example a stale funding proof).
+    /// @notice The submitter may withdraw a record (for example a stale funding proof). Revocation is not final:
+    ///         anyone holding the proof may submit it again, since a proof is a public fact about its statement.
     function revoke(bytes32 proofId) external {
         ProofRecord storage r = _records[proofId];
         if (r.issuedAt == 0 || r.submitter != msg.sender) revert NotSubmitter();

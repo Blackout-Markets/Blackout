@@ -26,6 +26,10 @@ contract ShieldedVault is Ownable2Step, ReentrancyGuardTransient {
     uint256 public constant TREE_DEPTH = 20;
     uint256 public constant ROOT_HISTORY_SIZE = 64;
     int256 public constant MAX_EXT_AMOUNT = 2 ** 127;
+    /// @notice Leaves kept for withdrawals only. A zero-value private transfer needs no tokens (padding inputs skip
+    ///         membership), so gas alone could fill the tree; without a reserve that would also block every
+    ///         withdrawal and lock the pool (INTERNAL_AUDIT BO-02). Deposits and transfers stop at the reserve.
+    uint256 public constant WITHDRAW_RESERVE = 2 ** 16;
     /// @dev Root of the empty depth-20 Poseidon2 tree. Locked against the circuit (`test_empty_root`) and the SDK.
     bytes32 public constant EMPTY_ROOT = 0x1c8c3ca0b3a3d75850fcd4dc7bf1e3445cd0cfff3ca510630fd90b47e8a24755;
 
@@ -105,7 +109,8 @@ contract ShieldedVault is Ownable2Step, ReentrancyGuardTransient {
         if (p.nullifiers[0] == p.nullifiers[1]) revert DuplicateNullifier();
         if (nullifierSpent[p.nullifiers[0]] || nullifierSpent[p.nullifiers[1]]) revert NullifierSpent();
         if (e.extAmount >= MAX_EXT_AMOUNT || e.extAmount <= -MAX_EXT_AMOUNT) revert InvalidExtAmount();
-        if (nextIndex + 2 > 2 ** TREE_DEPTH) revert TreeFull();
+        uint256 limit = e.extAmount < 0 ? 2 ** TREE_DEPTH : 2 ** TREE_DEPTH - WITHDRAW_RESERVE;
+        if (uint256(nextIndex) + 2 > limit) revert TreeFull();
 
         uint256 publicAsset = 0; // 0 = no public token leg
         if (e.extAmount == 0) {

@@ -42,12 +42,16 @@ contract BilateralEscrow is ReentrancyGuardTransient {
     ISettlementRegistry public immutable registry;
 
     mapping(bytes32 => Deal) public deals;
+    /// @notice Deposits that could not be pushed back on cancel / refund (e.g. the party is frozen by the token).
+    mapping(address token => mapping(address party => uint256)) public owed;
 
     event Funded(bytes32 indexed settlementId, address indexed party);
     /// @notice Proof receipt for a completed atomic settlement. Commits to the terms; reveals none of them.
     event SettlementReceipt(bytes32 indexed settlementId, bytes32 indexed termsHash, bytes32 receiptHash);
     event Refunded(bytes32 indexed settlementId);
     event Cancelled(bytes32 indexed settlementId, address indexed by);
+    event Owed(address indexed token, address indexed party, uint256 amount);
+    event Claimed(address indexed token, address indexed party, address to, uint256 amount);
 
     error InvalidTerms();
     error NotParty();
@@ -56,6 +60,7 @@ contract BilateralEscrow is ReentrancyGuardTransient {
     error AlreadyFunded();
     error PastDeadline();
     error NotExpired();
+    error NothingOwed();
 
     constructor(SettlementFactory factory_) {
         factory = factory_;
@@ -152,8 +157,25 @@ contract BilateralEscrow is ReentrancyGuardTransient {
         if (d.closed) revert DealClosed();
     }
 
+    /// @notice Withdraw a deposit that could not be returned directly, to any address the party chooses.
+    function claim(address token, address to) external nonReentrant {
+        uint256 amount = owed[token][msg.sender];
+        if (amount == 0) revert NothingOwed();
+        owed[token][msg.sender] = 0;
+        IERC20(token).safeTransfer(to, amount);
+        emit Claimed(token, msg.sender, to, amount);
+    }
+
+    /// One party's failed return (a token that freezes or blocklists it) must not lock the other party's deposit,
+    /// so each leg falls back to a claimable balance instead of reverting the exit (INTERNAL_AUDIT BO-03).
     function _returnDeposits(Deal storage d, Terms calldata t) private {
-        if (d.buyerFunded) IERC20(t.payToken).safeTransfer(t.buyer, t.payAmount);
-        if (d.sellerFunded) IERC20(t.deliverToken).safeTransfer(t.seller, t.deliverAmount);
+        if (d.buyerFunded) _return(t.payToken, t.buyer, t.payAmount);
+        if (d.sellerFunded) _return(t.deliverToken, t.seller, t.deliverAmount);
+    }
+
+    function _return(address token, address to, uint256 amount) private {
+        if (IERC20(token).trySafeTransfer(to, amount)) return;
+        owed[token][to] += amount;
+        emit Owed(token, to, amount);
     }
 }
