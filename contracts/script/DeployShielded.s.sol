@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.30;
 
+import {EligibilityVerifier} from "../src/proofs/EligibilityVerifier.sol";
 import {FundingCondition} from "../src/proofs/FundingCondition.sol";
 import {FundingVerifier, IKnownRoots} from "../src/proofs/FundingVerifier.sol";
 import {PriceLimitCondition} from "../src/proofs/PriceLimitCondition.sol";
@@ -93,7 +94,7 @@ contract DeployShielded is Script {
     function _deployProofCircuits(ProofRegistry proofs, IKnownRoots vault) internal {
         FundingVerifier funding = new FundingVerifier(IVerifier(address(new FundingHonk())), vault);
         IVerifier auth = IVerifier(address(new AuthorizationHonk()));
-        IVerifier elig = IVerifier(address(new EligibilityHonk()));
+        IVerifier elig = new EligibilityVerifier(IVerifier(address(new EligibilityHonk())));
         proofs.registerProofType(keccak256("blackout.proof.funding.v1"), funding);
         proofs.registerProofType(keccak256("blackout.proof.agent-authorization.v1"), auth);
         proofs.registerProofType(keccak256("blackout.proof.eligibility.v1"), elig);

@@ -2,6 +2,7 @@
 pragma solidity 0.8.30;
 
 import {IVerifier} from "../shielded/TransactVerifier.sol";
+import {IExpiringVerifier} from "./EligibilityVerifier.sol";
 import {Ownable, Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step.sol";
 
 /// @title ProofRegistry
@@ -108,6 +109,8 @@ contract ProofRegistry is Ownable2Step {
             revert InvalidProof();
         }
 
+        expiresAt = _capExpiry(address(t.verifier), publicInputs, expiresAt);
+
         _records[proofId] = ProofRecord({
             proofType: proofType,
             verifier: address(t.verifier),
@@ -139,5 +142,20 @@ contract ProofRegistry is Ownable2Step {
         if (r.issuedAt == 0 || r.revoked) return false;
         if (r.expiresAt != 0 && block.timestamp >= r.expiresAt) return false;
         return proofTypes[r.proofType].active;
+    }
+
+    /// @dev A verifier may declare when its statement lapses (IExpiringVerifier). The record can never outlive that,
+    ///      so a time-bound statement (e.g. a credential's valid_until) stops satisfying conditions on time
+    ///      (INTERNAL_AUDIT BO-07). Verifiers without the extension leave the submitter's expiry unchanged.
+    function _capExpiry(address verifier, bytes32[] calldata publicInputs, uint64 expiresAt)
+        private
+        view
+        returns (uint64)
+    {
+        (bool ok, bytes memory ret) = verifier.staticcall(abi.encodeCall(IExpiringVerifier.expiryOf, (publicInputs)));
+        if (!ok || ret.length != 32) return expiresAt;
+        uint64 cap = abi.decode(ret, (uint64));
+        if (cap <= block.timestamp) revert InvalidExpiry();
+        return expiresAt == 0 || expiresAt > cap ? cap : expiresAt;
     }
 }

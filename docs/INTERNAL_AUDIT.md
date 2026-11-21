@@ -5,9 +5,9 @@ BLACKOUT as "audited" on the basis of this document.
 
 | | |
 |---|---|
-| Base commit | `dc9718f` (round 1 fixes on top, see Findings) |
+| Base commit | `dc9718f`; round 1 fixes in `f10c7d1`, round 2 on top |
 | Method | manual line review against the questions in `AUDIT_SCOPE.md`, regression test per fix, slither, full forge suite |
-| Tooling | forge (81 tests), slither via `contracts/script/slither.sh` (0 results, 51 contracts, 59 detectors) |
+| Tooling | forge (82 tests), slither via `contracts/script/slither.sh` (0 results, 51 contracts, 59 detectors) |
 
 ## Coverage
 
@@ -19,9 +19,9 @@ BLACKOUT as "audited" on the basis of this document.
 | `AgreementEngine.sol` (transfer paths) | reviewed |
 | `proofs/ProofRegistry.sol`, `ProofCondition.sol` | reviewed |
 | `conditions/Conditions.sol`, `CompositeCondition.sol` | reviewed |
-| `agents/AgentAccount.sol` (EIP-7702 policy) | round 2 |
-| `governance/AdminGate.sol`, factory/registry admin | round 2 |
-| `circuits/{funding,price_limit,authorization,eligibility}`, `PriceLimitCondition` | round 2 |
+| `agents/AgentAccount.sol` (session policy) | reviewed (round 2) |
+| `governance/AdminGate.sol`, factory/registry admin | reviewed (round 2) |
+| `circuits/{lib,funding,price_limit,authorization,eligibility}`, `FundingCondition`, `PriceLimitCondition` | reviewed (round 2) |
 | Generated verifiers | not reviewed by hand; regenerated and diffed by `audit-bundle.sh` |
 
 ## Findings
@@ -78,6 +78,57 @@ Mitigation today: none automatic. The SDK wallet can resync the tree from `NewCo
 proves again; an automatic resync-and-retry in `@blackout/shielded` is a planned client fix. A structural fix (the contract computes the
 append, or an on-chain queue) changes the circuit and the vault and is out of scope for round 1.
 
+### BO-06 High: funding proofs accept notes that were already spent (open)
+
+`circuits/funding` proves "I control notes in the tree with root R totalling >= threshold". Spent notes are never
+removed from the tree; spending only records a nullifier. So a user can deposit once, withdraw everything, and keep
+proving the old balance against every later root. The same notes can also back any number of funding proofs at the
+same time. A `FundingCondition` therefore says "this party once held X", not "holds X".
+
+Recommended fix: the circuit outputs each note's nullifier (the transact formula
+`H(DOM_NULLIFIER, secret, commitment, index)`, padding slots excluded) as public inputs; `FundingVerifier` rejects a
+proof whose nullifier is spent in the vault and `FundingCondition.isMet` re-checks it, so the condition goes false the
+moment a note is spent. This changes the circuit, its generated verifier, the SDK prover and the web flow, and is the
+largest open item. Until then, do not present funding proofs as proof of current balance; use escrow when funds must be
+held.
+
+### BO-07 Medium: an expired credential kept satisfying eligibility conditions (fixed)
+
+`circuits/eligibility` proves `expiry >= valid_until`, but nothing onchain compared `valid_until` to the clock, and the
+record's expiry was whatever the submitter chose (0 = never). A proof of a credential that lapsed stayed valid forever.
+
+Fix: verifiers may implement `IExpiringVerifier.expiryOf(publicInputs)`; `ProofRegistry.submit` caps the record expiry
+at that value and rejects a statement that has already lapsed. `EligibilityVerifier` wraps the generated verifier and
+returns `valid_until`; `DeployShielded` registers the wrapper. Test:
+`ProofCircuits.t.sol::test_eligibilityRecordExpiresWithCredential` (fails on the old registry: expiry 0).
+
+### BO-08 Low: agent authorization limits are per action, not cumulative (open, documented)
+
+`circuits/authorization` checks `amount <= max_amount` and `deadline <= expiry` for one action. The policy has no
+nonce or running total, so one signed policy authorizes any number of actions of up to `max_amount` each until
+`expiry`. `deadline` is private, so the chain cannot enforce it either; the consumer of `action_hash` must. Onchain
+spending by agents is separately capped by `AgentAccount` (per call and per day), which is the binding limit.
+
+### BO-09 Low: AgentAccount policy edges (open, documented)
+
+- Caps apply to `approve`, `transfer`, `transferFrom` and `increaseAllowance` on any target. If an owner grants a token
+  selector outside that set that moves value (ERC-1363 `transferAndCall` / `approveAndCall`, `permit`-style calls),
+  the move is not capped. The owner chooses the grants; the SDK should refuse to emit such grants.
+- The daily bucket is the UTC day (`block.timestamp / 1 days`), so up to twice `daily` can move around midnight.
+- A session can call any granted non-token selector on a granted target; caps then hold only through allowances. This
+  is the intended model (spend flows through capped approvals) and holds for BilateralEscrow and AgreementEngine,
+  which pull with `transferFrom`.
+
+### BO-10 Info: governance and registry checked
+
+- AdminGate: guardian powers only tighten (delist, lower cap, disable type); everything else goes through the
+  timelock. `accept` can only accept ownership already offered to the gate.
+- Delisting a condition blocks new agreements and makes a `CompositeCondition` using it unmet; funds remain
+  recoverable through `refund` after the deadline. Delisting an asset or module does not affect exits.
+- Settlement ids include chain id, factory, module, creator and a per-creator nonce; the status machine has no path
+  out of a terminal state.
+- `PriceLimitCondition` binds only a price equal to the feed's answer for a fresh round and only moves forward in time.
+
 ### BO-05 Info: checked and not an issue
 
 - Membership index aliasing: `root_from` uses `index.to_le_bits::<N>()`, which constrains the index to N bits, so one
@@ -93,8 +144,8 @@ append, or an on-chain queue) changes the circuit and the vault and is out of sc
 
 ## Remaining work
 
-1. Round 2: AgentAccount (7702 session policy), AdminGate / factory admin, the four proof circuits and
-   PriceLimitCondition.
+1. BO-06 fix (funding circuit nullifiers), then BO-04 (client resync-and-retry).
 2. Negative tests per circuit constraint (each `assert` removed must make a test fail).
 3. Deeper fuzz / invariant runs, and mutation testing of the fund-holding contracts.
-4. Redeploy the testnet contracts that changed (ShieldedVault, BilateralEscrow, ProofRegistry) before release.
+4. Redeploy the testnet contracts that changed (ShieldedVault, BilateralEscrow, ProofRegistry and the eligibility
+   verifier) before release, then rebuild the audit bundle at that commit.

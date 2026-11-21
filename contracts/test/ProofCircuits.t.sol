@@ -3,6 +3,7 @@ pragma solidity 0.8.30;
 
 import {AgreementEngine} from "../src/AgreementEngine.sol";
 import {SettlementFactory} from "../src/SettlementFactory.sol";
+import {EligibilityVerifier} from "../src/proofs/EligibilityVerifier.sol";
 import {FundingCondition} from "../src/proofs/FundingCondition.sol";
 import {FundingVerifier, IKnownRoots} from "../src/proofs/FundingVerifier.sol";
 import {ProofCondition} from "../src/proofs/ProofCondition.sol";
@@ -55,7 +56,7 @@ contract ProofCircuitsTest is Test {
         vm.startPrank(owner);
         reg.registerProofType(T_FUNDING, new FundingVerifier(fundingHonk, book));
         reg.registerProofType(T_AUTH, authHonk);
-        reg.registerProofType(T_ELIG, eligHonk);
+        reg.registerProofType(T_ELIG, new EligibilityVerifier(eligHonk));
         vm.stopPrank();
     }
 
@@ -135,6 +136,21 @@ contract ProofCircuitsTest is Test {
 
         book.set(pi[0], false); // root fell out of the vault's history: stale
         assertFalse(fcond.isMet(0, params));
+    }
+
+    /// BO-07: the record of an eligibility proof lapses at the credential's valid_until, even if the submitter
+    /// asks for no expiry, and a credential that has already lapsed cannot be recorded.
+    function test_eligibilityRecordExpiresWithCredential() public {
+        (bytes memory p, bytes32[] memory pi) = _proof("eligibility");
+        uint64 until = uint64(uint256(pi[4]));
+        vm.warp(until - 10);
+        bytes32 id = reg.submit(T_ELIG, p, pi, 0, 0);
+        assertEq(reg.getRecord(id).expiresAt, until);
+        assertTrue(reg.isValid(id));
+        vm.warp(until);
+        assertFalse(reg.isValid(id));
+        vm.expectRevert(ProofRegistry.InvalidExpiry.selector);
+        reg.submit(T_ELIG, p, pi, 0, 0);
     }
 
     // ---------- agreement gated by funding AND authorization AND eligibility ----------
