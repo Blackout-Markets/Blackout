@@ -57,3 +57,18 @@ jobs:
         with:
           path: .monitor-state
           key: monitor-46630-${{ github.run_id }}
+
+  web:
+    if: ${{ !inputs.test_alert }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      WEB_URL: https://blackoutweb-production.up.railway.app
+      ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: uptime
+        run: python3 contracts/script/uptime.py

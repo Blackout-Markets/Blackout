@@ -19,7 +19,7 @@ import argparse, json, os, subprocess, sys, urllib.error, urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-RPC = os.environ.get("RPC_URL") or sys.exit("set RPC_URL")
+RPC = os.environ.get("RPC_URL", "")
 LOGS_RPC = os.environ.get("LOGS_RPC_URL") or RPC  # eth_getLogs range limits differ: Alchemy free = 10, RH public = 100k
 CHUNK = int(os.environ.get("MONITOR_CHUNK", "10000"))  # shrinks automatically on "range too large" errors
 if os.environ.get("MONITOR_RESOLVE"):  # host:ip, for networks whose DNS blocks the RPC host (like curl --resolve)
@@ -104,6 +104,8 @@ def load(chain):
     return dep
 
 def main():
+    if not RPC:
+        sys.exit("set RPC_URL")
     ap = argparse.ArgumentParser()
     ap.add_argument("--chain", type=int)
     ap.add_argument("--from", dest="frm", type=int)

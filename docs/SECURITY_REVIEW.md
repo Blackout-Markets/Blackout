@@ -5,12 +5,14 @@ This is an internal pass, not an audit. Mainnet needs an external audit of every
 
 ## Tooling and how to rerun
 
-| check | command | result (2026-11-19) |
+| check | command | result (2026-11-20, commit d64a9af + docs) |
 |---|---|---|
-| forge tests (incl. real UltraHonk proofs, invariants) | `pnpm contracts:test` | 69 passed |
-| Slither 0.11, High/Medium/Low detectors | `pnpm contracts:slither` | 0 open findings (50 contracts, 59 detectors) |
+| forge tests (incl. real UltraHonk proofs, invariants) | `pnpm contracts:test` | 77 passed |
+| Slither 0.11, High/Medium/Low detectors | `pnpm contracts:slither` | 0 open findings (51 contracts, 59 detectors) |
 | dependency advisories (prod) | `pnpm run audit` | 0 open, 4 triaged (below) |
 | secrets in git history | `gitleaks detect` | no leaks (all commits) |
+| mainnet fork rehearsal (Safe 2/3, guards, preflight, timelock) | `contracts/script/rehearse-mainnet.sh` | PASSED |
+| verifier reproducibility (nargo 1.0.0 / bb 6.0.0) | `contracts/script/audit-bundle.sh` | identical to a fresh rebuild |
 
 `contracts/script/slither.sh` swaps the generated UltraHonk verifiers for their `IVerifier` interface because Slither
 crashes on them (constant folding). They are covered by the real-proof forge tests instead.
@@ -54,9 +56,13 @@ Revisit when wagmi connectors bump these; the ignore list must shrink, never gro
 
 ## Known limits and trust assumptions (carry into the audit scope)
 
-- Owner keys: AgentAccount owner, ProofRegistry admin, ShieldedVault owner are single EOAs on testnet. Mainnet: multisig
-  plus timelock for anything that changes verifiers or caps. Built in M7a: AdminGate + TimelockController (docs/OPERATIONS.md "Governance"); tighten instant, loosen delayed.
-- Generated verifiers (UltraHonk) and Noir circuits are trusted as generated; circuit soundness is out of scope here.
+- Owner keys: SettlementFactory, ShieldedVault and ProofRegistry are owned by the AdminGate behind a TimelockController
+  (testnet: 1-of-1 Safe, 1 day delay, verified by `preflight.sh` and the monitor; mainnet: >= 2-of-3 Safe, 48 h). Tighten is
+  instant via the guardian, loosen only after the delay (docs/OPERATIONS.md "Governance"). AgentAccount is owned by its
+  user's own key by design.
+- Generated verifiers (UltraHonk) and Noir circuits are trusted as generated in this internal pass; circuit soundness is
+  in the external audit scope (docs/AUDIT_SCOPE.md). Byte-level reproducibility of the verifiers is checked by
+  `audit-bundle.sh`.
 - REST v1 state (webhooks, rate limits, idempotency) is in memory; horizontal scaling needs a shared store.
 - Session caps assume USDG = 1 USD.
 - The ERC-4337 path is unit-tested against a pranked EntryPoint, not yet through a live bundler.

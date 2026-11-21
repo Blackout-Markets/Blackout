@@ -67,8 +67,27 @@ is degraded service.
    receipt lookup so old receipts still verify.
 5. Post-mortem within 7 days. Add the regression as a forge test or invariant. Update SECURITY_REVIEW.
 
+### Alert playbook
+
+Every alert names the event and its location. The first step is always the same: open the tx in the explorer and
+check whether it was signed by one of us as part of a planned change (the Safe queue at app.safe.global shows who
+signed). Planned and expected: acknowledge it in the channel and stop there. Unplanned: follow the row below.
+
+| Alert (Discord) | Meaning | If it is not ours |
+|---|---|---|
+| `CallScheduled` (WARN) | a loosening change is queued on the timelock and can run after the delay (testnet 1 day, mainnet 2 days) | Decode the calldata (`cast 4byte-decode`). The Safe cancels it with `timelock.cancel(id)` before the delay ends. In parallel, treat the Safe as compromised (see "Key compromise"). |
+| `Executed` via gate, `OwnershipTransferStarted`/`Transferred`, `RoleGranted`/`Revoked`, `MinDelayChange` (CRITICAL) | ownership or the governance wiring changed | Case (c): pull the levers (cap 0, delist) from the guardian immediately, post a notice telling users to withdraw, then rotate the Safe signers. |
+| `owner … is not the AdminGate`, `pending owner`, `gate timelock/guardian changed`, `delay != recorded` (CRITICAL) | invariant broken, live state no longer matches `deployments/` | Same as the row above. If it is ours (planned redeploy), update `deployments/governance-chain-<id>.json` and run `preflight.sh`. |
+| `Tightened`, `… enabled`, `deposit cap set`, `ProofTypeRegistered` (WARN) | a lever was pulled or a listing changed | Tighten is harmless on its own, but an unplanned tighten means a guardian key is being used: check the Safe. An unplanned listing must have come through the timelock and should have shown up earlier as `CallScheduled`; if it did not, treat it as CRITICAL. |
+| `N refunds/cancels in window` (WARN) | many deals unwound at once | Check whether one counterparty, asset or condition is involved (escrow events in the explorer). A bad condition or feed → `delistCondition`. A bad asset → `delistAsset`. |
+| `rpc unreachable`, `logs … failed`, `monitor blind` (CRITICAL) | the monitor cannot see the chain; nothing is known about the chain | Check the RH chain status and the run log. The state does not advance, so the next good run rescans the gap. Two red runs in a row with the chain itself up: switch `RPC_URL` in `.github/workflows/monitor.yml`. |
+| `web … down` (CRITICAL) / `degraded` (WARN) from `uptime.py` | `/api/health` is unreachable, or a check is failing | Railway dashboard → deploy logs, then restart or roll back to the last good deploy. Funds are not at risk: the contracts stay usable directly. Degraded: the `failing=[…]` list names the check (API_SPEC "Health and alerting"). |
+
+Acknowledge each alert in the channel with who checked it and the result, so the next person does not check it again.
+
 Key compromise. If the owner Safe has fewer signers left than its threshold, the attacker's power is the levers
-table: halting new activity or raising caps. They cannot take funds. Rotate with `transferOwnership` plus
+table: halting new activity instantly, or queuing loosening changes on the timelock, which stay visible (`CallScheduled`
+alert) for the whole delay so users can exit. They cannot take escrowed or shielded funds. Rotate with `transferOwnership` plus
 `acceptOwnership` (Ownable2Step) from the Safe. A compromised agent key: the account owner calls `revokeSession`.
 
 ## Mainnet deployment plan
