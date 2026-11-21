@@ -155,6 +155,15 @@ that relation and expects the circuit to refuse, with the assert message where i
 (funding 6, authorization 5, eligibility 6). `price_limit` is covered by its nargo tests. Spot mutation check: deleting
 the funding "duplicate note" assert makes exactly that test fail.
 
+### Vault and escrow invariants
+
+`contracts/test/VaultInvariants.t.sol` fuzzes random deposit / withdraw / private-transfer / replay / expired-root
+sequences against `ShieldedVault` with an accept-all verifier (bookkeeping only; value conservation stays with the
+circuit). Invariants: tokens held == net deposits, one leaf pair and two fresh nullifiers per accepted tx, the root
+advances to the submitted post-root, spent nullifiers and roots older than the 64-root window are never accepted.
+Mutants killed: nullifier not marked, withdraw transfer skipped, root not stored. The escrow solvency invariant now
+counts pull-payment `owed` balances (BO-03).
+
 ## Remaining work
 
 1. BO-04 structural fix (decouple transact proofs from the insertion pre-root); client retry is in place.

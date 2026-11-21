@@ -129,8 +129,11 @@ contract EscrowInvariants is Base {
             if (bf) pay += t.payAmount;
             if (sf) deliver += t.deliverAmount;
         }
-        assertEq(usdg.balanceOf(address(escrow)), pay, "usdg held != open buyer deposits");
-        assertEq(nvda.balanceOf(address(escrow)), deliver, "nvda held != open seller deposits");
+        // + pull-payment credits for parties whose push transfer failed (BO-03)
+        pay += escrow.owed(address(usdg), buyer) + escrow.owed(address(usdg), seller);
+        deliver += escrow.owed(address(nvda), buyer) + escrow.owed(address(nvda), seller);
+        assertEq(usdg.balanceOf(address(escrow)), pay, "usdg held != open buyer deposits + owed");
+        assertEq(nvda.balanceOf(address(escrow)), deliver, "nvda held != open seller deposits + owed");
     }
 
     function invariant_tokensConserved() public view {
