@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.30;
 
-import {Test} from "forge-std/Test.sol";
 import {Poseidon2} from "../src/shielded/Poseidon2.sol";
+import {Test} from "forge-std/Test.sol";
 
 contract Poseidon2Harness {
     function hash2(uint256 a, uint256 b) external pure returns (uint256) {
