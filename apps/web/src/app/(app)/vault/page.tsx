@@ -20,8 +20,9 @@ export default function Page() {
         balances.
       </p>
       <p className="mt-6 max-w-3xl border-l-2 border-warn pl-3 font-mono text-xs leading-relaxed text-fg-2">
-        Not deployed on Robinhood Chain Testnet yet, and not audited. The contracts and circuit pass their tests and a
-        local end-to-end run. The prover below is the real one, running on test data in your browser.
+        Deployed on Robinhood Chain Testnet; internally reviewed, not independently audited. Deposit, private transfer,
+        double-spend rejection and withdrawal have run end to end on testnet with real proofs. The prover below is the
+        real one, running on test data in your browser.
       </p>
 
       <div className="mt-10 rounded-[14px] border border-line">

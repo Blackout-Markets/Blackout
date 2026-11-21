@@ -2,7 +2,7 @@
  * T3 shielded demo against a live chain (brief §9, "testnet demo"):
  *   public deposit -> shielded balance -> private transfer -> spend protection -> withdrawal.
  *
- *   RPC_URL=http://127.0.0.1:8545 DEMO_PRIVATE_KEY=0x… pnpm --filter @blackout/shielded demo
+ *   RPC_URL=http://127.0.0.1:8545 DEMO_PRIVATE_KEY=0x… [DEMO_AMOUNT=1|10|100] pnpm --filter @blackout/shielded demo
  *
  * Reads contracts/deployments/shielded-chain-<id>.json. Refuses mainnet. The demo key pays gas and the public
  * deposit; Alice and Bob's shielded keys are random and live only in this process.
@@ -49,10 +49,13 @@ const dep = JSON.parse(
   readFileSync(resolve(here, `../../../contracts/deployments/shielded-chain-${chainId}.json`), "utf8"),
 ) as {
   ShieldedVault: Address;
+  deployBlock?: number;
   testToken: Address;
   assets: Address[];
 };
 const vault = dep.ShieldedVault;
+// public RPCs cap eth_getLogs ranges, so scan from the deployment block rather than genesis
+const fromBlock = BigInt(dep.deployBlock ?? 0);
 const token =
   (process.env.DEMO_TOKEN as Address | undefined) ??
   (dep.testToken !== "0x0000000000000000000000000000000000000000" ? dep.testToken : dep.assets[0]!);
@@ -68,7 +71,10 @@ const wallet = createWalletClient({
   },
 });
 const decimals = await pub.readContract({ address: token, abi: erc20Abi, functionName: "decimals" });
-const U = 10n ** BigInt(decimals);
+// DEMO_AMOUNT = whole tokens behind the script's "100" deposit (default 100); e.g. 1 runs the same flow at 1/100 size
+const demoAmount = process.env.DEMO_AMOUNT ?? "100";
+if (!["1", "10", "100"].includes(demoAmount)) throw new Error("DEMO_AMOUNT must be 1, 10 or 100");
+const U = 10n ** BigInt(decimals - (3 - demoAmount.length));
 const fmt = (x: bigint) => formatUnits(x, decimals);
 
 console.log(`chain ${chainId} via ${host}\nvault ${vault}\nasset ${token}\npayer ${account.address}\n`);
@@ -83,8 +89,8 @@ const asset = BigInt(token);
 async function sync(keys: ShieldedKeys): Promise<ShieldedWallet> {
   const w = new ShieldedWallet(keys);
   const [cs, ns] = await Promise.all([
-    pub.getContractEvents({ address: vault, abi: SHIELDED_VAULT_ABI, eventName: "NewCommitment", fromBlock: 0n }),
-    pub.getContractEvents({ address: vault, abi: SHIELDED_VAULT_ABI, eventName: "NewNullifier", fromBlock: 0n }),
+    pub.getContractEvents({ address: vault, abi: SHIELDED_VAULT_ABI, eventName: "NewCommitment", fromBlock }),
+    pub.getContractEvents({ address: vault, abi: SHIELDED_VAULT_ABI, eventName: "NewNullifier", fromBlock }),
   ]);
   w.ingestCommitments(
     cs.map((l) => ({
