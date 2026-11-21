@@ -192,6 +192,12 @@ pairs of random leaves (fuzz, 1024 runs). Halmos 0.3 proves `check_fieldAmountRo
 the generated assembly in `Poseidon2.sol`, so its mutants are 0. That library is locked instead by the bb.js vectors,
 EMPTY_ROOT and the SDK root parity tests.
 
+The same runner (`script/mutation.sh <file> <suites>`) was then pointed at the settlement layer. `BilateralEscrow.sol`:
+81 mutants, 79 killed, 2 survived (stranger calling `fund`, `cancel` after the deadline); both are now tested in
+`Settlement.t.sol`. `SettlementRegistry.sol`: 20 mutants, 18 killed, 2 survived (the transition check removed, and
+`Expired` handling widened); `test/SettlementRegistry.t.sol` now checks all 81 (from, to) state pairs. All four
+former survivors were re-run against the new tests and killed. Totals: **306/306 killed** across the three contracts.
+
 ## Testnet deployment of the reviewed code
 
 Chain 46630, commit `839383e`, all owned contracts held by AdminGate `0x8EB93b38B5eFB2eBDa9644580C8682bE00f67c9E`
@@ -202,6 +208,6 @@ The earlier deployment is superseded and no longer referenced.
 
 ## Remaining work
 
-2. Extend Gambit/Halmos beyond ShieldedVault (escrow, settlement, agent accounts); vault is done.
+2. Extend Gambit to agent accounts, factory and conditions; vault, escrow and registry are done.
 3. BO-08 / BO-09 are accepted and documented; revisit before raising mainnet caps.
 4. An independent external audit before mainnet caps are raised beyond the guarded-launch limits.

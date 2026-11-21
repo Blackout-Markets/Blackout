@@ -192,6 +192,25 @@ contract BilateralEscrowTest is Base {
         assertEq(usdg.balanceOf(buyer), 1_000_000e6);
     }
 
+    function test_strangerCannotFund() public {
+        BilateralEscrow.Terms memory t = _terms(5e6, 1e18);
+        vm.prank(buyer);
+        bytes32 id = escrow.createAndFund(t);
+        vm.prank(stranger);
+        vm.expectRevert(BilateralEscrow.NotParty.selector);
+        escrow.fund(id, t);
+    }
+
+    function test_cancelAfterDeadlineRejected() public {
+        BilateralEscrow.Terms memory t = _terms(5e6, 1e18);
+        vm.prank(buyer);
+        bytes32 id = escrow.createAndFund(t);
+        vm.warp(t.deadline + 1);
+        vm.prank(seller);
+        vm.expectRevert(BilateralEscrow.PastDeadline.selector);
+        escrow.cancel(id, t);
+    }
+
     function test_rejectsTamperedTerms() public {
         BilateralEscrow.Terms memory t = _terms(7_200e6, 40e18);
         vm.prank(buyer);
