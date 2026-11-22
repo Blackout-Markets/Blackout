@@ -57,6 +57,22 @@ contract AdminGateTest is Test {
         tl.execute(address(gate), 0, call, 0, 0);
     }
 
+    function test_constructorRejectsZero() public {
+        vm.expectRevert(AdminGate.ZeroAddress.selector);
+        new AdminGate(address(0), safe, factory, vault, proofs);
+        vm.expectRevert(AdminGate.ZeroAddress.selector);
+        new AdminGate(address(tl), address(0), factory, vault, proofs);
+    }
+
+    function test_guardianDelistsCondition() public {
+        address c = makeAddr("cond");
+        _viaTimelock(address(factory), abi.encodeCall(SettlementFactory.setCondition, (c, true)));
+        assertTrue(factory.isCondition(c));
+        vm.prank(safe);
+        gate.delistCondition(c);
+        assertFalse(factory.isCondition(c));
+    }
+
     function test_gateOwnsEverything() public view {
         assertEq(factory.owner(), address(gate));
         assertEq(vault.owner(), address(gate));

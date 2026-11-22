@@ -209,6 +209,19 @@ false), and the `data.length < 4` guard in `_tokenMoveOf` (selector 0 is never a
 `SettlementFactory.sol`: 28 mutants, 24 killed, 4 survived (three zero-address checks and `setAsset(..., false)`),
 all killed by `test_factoryAdminGuards`. Running total: **509 mutants, 506 killed, 3 equivalent, 0 live survivors**.
 
+Second batch, the engine, governance and condition contracts: 257 compilable mutants (AgreementEngine 46,
+AdminGate 18 plus 1 uncompilable, ProofRegistry 41, CompositeCondition 94, PriceLimitCondition 32,
+FundingCondition 11, Conditions 5, ProofCondition 1, ExactTransfer 9). 33 survived at first. New tests kill 21 of
+them: double finalize/refund, terms mismatch and premature refund, AdminGate zero-address constructor and the
+guardian condition delist, verifier expiry caps, re-enabling a proof type, k-of-n scans that must continue past
+misses, eager validation of nested nodes and `explain`, and price-observation age for very old rounds (catches `-`
+replaced by `%`). The other 12 are equivalent. In CompositeCondition there are 10: six touch only the early-false
+shortcut in `_eval`, which is an optimisation and leaves the result unchanged, and four touch the self-call or
+depth argument in `_child`, which is fine because `_validate` already enforced depth. In the price-limit and funding
+`bind` there are 2: the public-input length guard, which is already pinned because the proof id is a hash of the
+exact input array that the verifier accepted.
+Running total: **766 mutants, 751 killed, 15 equivalent, 0 live survivors**.
+
 ## Testnet deployment of the reviewed code
 
 Chain 46630, commit `839383e`, all owned contracts held by AdminGate `0x8EB93b38B5eFB2eBDa9644580C8682bE00f67c9E`
@@ -219,7 +232,7 @@ The earlier deployment is superseded and no longer referenced.
 
 ## Remaining work
 
-2. Extend Gambit to the condition contracts, AgreementEngine and AdminGate; vault, escrow, registry, factory and
-   agent account are done.
+2. Gambit now covers every hand-written contract (only the generated Honk verifiers and Poseidon2 are excluded);
+   rerun it on every contract change.
 3. BO-08 / BO-09 are accepted and documented; revisit before raising mainnet caps.
 4. An independent external audit before mainnet caps are raised beyond the guarded-launch limits.

@@ -26,6 +26,16 @@ contract FlagVerifier is IVerifier {
     }
 }
 
+contract CapVerifier is IVerifier {
+    function verify(bytes calldata, bytes32[] calldata) external pure returns (bool) {
+        return true;
+    }
+
+    function expiryOf(bytes32[] calldata pi) external pure returns (uint64) {
+        return uint64(uint256(pi[0]));
+    }
+}
+
 contract ProofRegistryTest is Test {
     using stdJson for string;
 
@@ -168,6 +178,34 @@ contract ProofRegistryTest is Test {
         assertTrue(reg.isValid(id));
         vm.warp(block.timestamp + 100);
         assertFalse(reg.isValid(id));
+    }
+
+    function test_verifierExpiryCapsSubmitter() public {
+        bytes32 T = keccak256("cap");
+        CapVerifier cv = new CapVerifier();
+        vm.prank(owner);
+        reg.registerProofType(T, cv);
+        uint64 n = uint64(block.timestamp);
+        bytes32[] memory pi = _inputs(n + 100); // verifier cap = now + 100
+        vm.startPrank(prover);
+        bytes32 id = reg.submit(T, hex"01", pi, 0, n + 500); // later than cap -> capped
+        assertEq(reg.getRecord(id).expiresAt, n + 100);
+        pi[1] = bytes32(uint256(1));
+        id = reg.submit(T, hex"01", pi, 0, n + 50); // earlier than cap -> kept
+        assertEq(reg.getRecord(id).expiresAt, n + 50);
+        pi[1] = bytes32(uint256(2));
+        id = reg.submit(T, hex"01", pi, 0, 0); // none -> cap
+        assertEq(reg.getRecord(id).expiresAt, n + 100);
+        vm.stopPrank();
+    }
+
+    function test_reEnableProofType() public {
+        bytes32 id = _submit(_inputs(1), 0);
+        vm.startPrank(owner);
+        reg.setProofTypeActive(T_MOCK, false);
+        reg.setProofTypeActive(T_MOCK, true);
+        vm.stopPrank();
+        assertTrue(reg.isValid(id));
     }
 
     function test_revokeOnlySubmitter() public {

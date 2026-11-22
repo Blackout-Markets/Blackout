@@ -167,6 +167,39 @@ contract CompositeConditionTest is Test {
         comp.isMet(0, n); // depth 5
     }
 
+    function test_thresholdNoEarlyFalse() public view {
+        // OR / k-of-n must keep scanning after misses while `need` is still reachable
+        assertTrue(comp.isMet(0, _node(OR, 0, _three(_no(), _no(), _yes()))));
+        CompositeCondition.Child[] memory cs = new CompositeCondition.Child[](5);
+        (cs[0], cs[1], cs[2], cs[3], cs[4]) = (_yes(), _yes(), _no(), _no(), _yes());
+        assertTrue(comp.isMet(0, _node(THRESHOLD, 3, cs)));
+        cs = new CompositeCondition.Child[](4);
+        (cs[0], cs[1], cs[2], cs[3]) = (_yes(), _no(), _no(), _yes());
+        assertTrue(comp.isMet(0, _node(THRESHOLD, 2, cs)));
+    }
+
+    function test_nestedThreeLevelsEvaluates() public view {
+        bytes memory n = _node(AND, 0, _three(_yes(), _yes(), _yes()));
+        for (uint256 i; i < 2; ++i) {
+            CompositeCondition.Child[] memory one = new CompositeCondition.Child[](1);
+            one[0] = _leaf(comp, n);
+            n = _node(AND, 0, one);
+        }
+        assertTrue(comp.isMet(0, n)); // depth 3
+    }
+
+    function test_validationIsEager() public {
+        // a malformed nested node fails even when OR would short-circuit before reaching it
+        CompositeCondition.Child[] memory cs = new CompositeCondition.Child[](2);
+        (cs[0], cs[1]) = (_yes(), _leaf(comp, _node(THRESHOLD, 0, _three(_yes(), _yes(), _yes()))));
+        vm.expectRevert(CompositeCondition.BadNode.selector);
+        comp.isMet(0, _node(OR, 0, cs));
+        // explain validates too
+        TimeCondition rogue = new TimeCondition();
+        vm.expectRevert(abi.encodeWithSelector(CompositeCondition.ConditionNotAllowed.selector, address(rogue)));
+        comp.explain(0, _node(OR, 0, _three(_yes(), _yes(), _leaf(rogue, abi.encode(uint64(0))))));
+    }
+
     function test_leavesMustBeAllowlisted() public {
         TimeCondition rogue = new TimeCondition();
         CompositeCondition.Child[] memory cs = _three(_yes(), _yes(), _leaf(rogue, abi.encode(uint64(0))));
@@ -198,6 +231,40 @@ contract CompositeConditionTest is Test {
         try priceHonk.verify(p, pi) returns (bool ok) {
             assertFalse(ok);
         } catch {}
+    }
+
+    function test_priceLimitBindsSlightlyOldRound() public {
+        (bytes memory p, bytes32[] memory pi) = _proof("priceLimit");
+        reg.submit(T_PRICE, p, pi, 0, 0);
+        uint80 r = feed.push(_price());
+        vm.warp(block.timestamp + 60); // within MAX_AGE
+        lcond.bind(pi, IPriceFeed(address(feed)), r, MAX_AGE);
+        assertTrue(lcond.isMet(0, _lparams(pi)));
+        uint80 r2 = feed.push(_price());
+        vm.warp(block.timestamp + MAX_AGE + 1);
+        vm.expectRevert(PriceLimitCondition.StaleRound.selector);
+        lcond.bind(pi, IPriceFeed(address(feed)), r2, MAX_AGE);
+    }
+
+    function test_priceLimitAncientRoundIsStale() public {
+        // age is `now - updatedAt`, not anything that is small for very old rounds
+        (bytes memory p, bytes32[] memory pi) = _proof("priceLimit");
+        reg.submit(T_PRICE, p, pi, 0, 0);
+        vm.warp(1000);
+        uint80 r = feed.push(_price());
+        vm.warp(1_000_000_000); // 1e9 % 1000 == 0
+        vm.expectRevert(PriceLimitCondition.StaleRound.selector);
+        lcond.bind(pi, IPriceFeed(address(feed)), r, MAX_AGE);
+    }
+
+    function test_priceLimitAncientObservationExpires() public {
+        (bytes memory p, bytes32[] memory pi) = _proof("priceLimit");
+        reg.submit(T_PRICE, p, pi, 0, 0);
+        vm.warp(1000);
+        lcond.bind(pi, IPriceFeed(address(feed)), feed.push(_price()), MAX_AGE);
+        assertTrue(lcond.isMet(0, _lparams(pi)));
+        vm.warp(1_000_000_000);
+        assertFalse(lcond.isMet(0, _lparams(pi)));
     }
 
     function test_priceLimitBindLifecycle() public {

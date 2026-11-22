@@ -416,6 +416,30 @@ contract AgreementEngineTest is Base {
         assertTrue(registry.isFinal(id));
     }
 
+    function test_engineCloseAndTermsGuards() public {
+        AgreementEngine.Condition[] memory cs = new AgreementEngine.Condition[](1);
+        cs[0] = AgreementEngine.Condition(timeC, abi.encode(uint64(0)));
+        AgreementEngine.Agreement memory a = _agreement(cs);
+        vm.prank(buyer);
+        bytes32 id = engine.create(a);
+        AgreementEngine.Agreement memory bad = _agreement(cs);
+        bad.amount = 1;
+        vm.expectRevert(AgreementEngine.TermsMismatch.selector);
+        engine.finalize(id, bad);
+        vm.expectRevert(AgreementEngine.NotExpired.selector);
+        engine.refund(id, a);
+        engine.finalize(id, a);
+        vm.expectRevert(AgreementEngine.Closed.selector);
+        engine.finalize(id, a);
+
+        vm.prank(buyer);
+        id = engine.create(a);
+        vm.warp(block.timestamp + 8 days);
+        engine.refund(id, a);
+        vm.expectRevert(AgreementEngine.Closed.selector);
+        engine.refund(id, a);
+    }
+
     function test_refundAfterDeadlineEvenIfConditionReverts() public {
         RevertingCondition bad = new RevertingCondition();
         vm.prank(owner);
