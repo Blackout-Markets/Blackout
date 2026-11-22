@@ -57,6 +57,20 @@ jobs:
       - run: pip install slither-analyzer==0.11.6 solc-select && solc-select install 0.8.30 && solc-select use 0.8.30
       - run: bash contracts/script/slither.sh
 
+  halmos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: foundry-rs/foundry-toolchain@v1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install halmos==0.3.3
+      - run: bash contracts/script/halmos.sh
+
   secrets:
     runs-on: ubuntu-latest
     steps:

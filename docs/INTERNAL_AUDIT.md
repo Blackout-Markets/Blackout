@@ -198,8 +198,16 @@ pairs of random leaves (fuzz, 1024 runs). Halmos 0.3 proves, over all inputs (`b
   Expired, Funded only from Created/PartiallyFunded and Invalidated only from Created, rejected transitions change
   nothing, and `isFinal` is true exactly when the status is Settled.
 - `check_onlyModuleMoves`: no address other than the module of record can change the status.
-As a sanity check, a hand mutant that lets Expired move to Settled is caught (15 counterexamples). Each property
-also runs in CI as a 1024-run forge fuzz test. Gambit cannot parse
+- `check_conservation` (`EscrowSymbolic.t.sol`): for any amounts and any 3-step sequence of fund (buyer or seller),
+  cancel and refund, value is conserved per token, the escrow holds exactly the open deal's deposits, and a closed
+  deal ends either fully swapped or with every deposit back with its owner.
+- `check_nullifierSingleUse` (`VaultSymbolic.t.sol`, verifier stubbed to accept-all): a nullifier is accepted at most
+  once, within one tx and across txs. `check_depositCap`: deposits above the per-asset cap, or into a closed asset,
+  move nothing; accepted deposits and withdrawals move exactly their amount; withdrawals never exceed the balance.
+  The stub means these hold for any proof the verifier accepts. Circuit soundness is a separate assumption.
+As sanity checks, hand mutants are caught: Expired allowed to move to Settled (15 counterexamples), refund dropping
+the seller's deposit, the cap check off by one, and one nullifier left unmarked. CI runs `script/halmos.sh` (job
+`halmos`, pinned halmos 0.3.3) and every property also as a 1024-run forge fuzz test. Gambit cannot parse
 the generated assembly in `Poseidon2.sol`, so its mutants are 0. That library is locked instead by the bb.js vectors,
 EMPTY_ROOT and the SDK root parity tests.
 

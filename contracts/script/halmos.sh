@@ -10,3 +10,5 @@ forge build --force --ast -q
 halmos --contract MerkleAppendTest
 halmos --contract CompositeSymbolicTest --loop 4
 halmos --contract RegistrySymbolicTest
+halmos --contract EscrowSymbolicTest --loop 3
+halmos --contract VaultSymbolicTest
