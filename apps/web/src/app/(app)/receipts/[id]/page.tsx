@@ -113,7 +113,7 @@ export default async function ReceiptPage({ params, searchParams }: PageProps<"/
   const { id } = await params;
   const sp = await searchParams;
   const chainId = parseChainId(typeof sp.chainId === "string" ? sp.chainId : undefined);
-  const result = chainId === undefined ? { ok: false as const, status: 400, error: "unsupported chainId" } : await lookupReceipt(chainId, id);
+  const result = chainId === undefined ? { ok: false as const, status: 400, error: "unsupported chainId" } : await lookupReceipt(chainId, id, typeof sp.block === "string" ? sp.block : undefined);
 
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8 sm:px-6 sm:py-12">

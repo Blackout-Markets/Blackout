@@ -63,6 +63,9 @@ verifiers. OWNERSHIP, CREDENTIAL, SETTLEMENT_DEPENDENCY and PRICE_LIMIT have non
 - HTTP: `GET /api/receipts/:settlementId?chainId=<id>`. The chain defaults to testnet 46630. Responses: 400 bad id or
   chain, 404 not deployed or not settled, 409 mismatch, 422 unrecoverable, 502 RPC failure.
 - UI: `/receipts/:settlementId?chainId=<id>`.
+- Optional `&block=<n>`: the block holding the SettlementReceipt (from the finalize/release tx). Only that block is
+  scanned, so receipts older than the provider's log-scan budget still resolve. Ids the SettlementRegistry does not
+  report as Settled return 404 at once, with no log scan.
 - Contract addresses come from `contracts/deployments/{chain,shielded-chain}-<id>.json` (including `deployBlock`).
 
 ## Honesty rules

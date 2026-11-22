@@ -48,6 +48,7 @@ export async function receiptContracts(chainId: number): Promise<(ReceiptContrac
   return {
     escrow: t1.BilateralEscrow as Address,
     engine: t1.AgreementEngine as Address,
+    registry: t1.SettlementRegistry as Address | undefined,
     proofRegistry: t3?.ProofRegistry as Address | undefined,
     proofCondition: t3?.ProofCondition as Address | undefined,
     vault: t3?.ShieldedVault as Address | undefined,
@@ -77,11 +78,15 @@ export function parseChainId(raw: string | null | undefined): number | undefined
   return Number.isInteger(n) && chainById(n) ? n : undefined;
 }
 
-export async function lookupReceipt(chainId: number, id: string): Promise<ReceiptLookup> {
+export async function lookupReceipt(chainId: number, id: string, atBlock?: string | null): Promise<ReceiptLookup> {
   if (!/^0x[0-9a-fA-F]{64}$/.test(id)) return { ok: false, status: 400, error: "settlement id must be 32-byte hex" };
   const contracts = await receiptContracts(chainId);
   const client = clientFor(chainId);
   if (!contracts || !client) return { ok: false, status: 404, error: `settlement contracts are not deployed on chain ${chainId}` };
+  if (atBlock != null && atBlock !== "") {
+    if (!/^\d{1,12}$/.test(atBlock)) return { ok: false, status: 400, error: "block must be a decimal block number" };
+    contracts.atBlock = BigInt(atBlock);
+  }
   try {
     return { ok: true, receipt: await buildReceipt(client, contracts, id as Hex) };
   } catch (e) {

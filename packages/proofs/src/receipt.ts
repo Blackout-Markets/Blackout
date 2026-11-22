@@ -19,6 +19,10 @@ export type ReceiptContracts = {
   engine?: Address;
   proofRegistry?: Address;
   proofCondition?: Address;
+  /** SettlementRegistry: when set, an id that is not Settled fails fast with NOT_SETTLED instead of a log scan. */
+  registry?: Address;
+  /** Block that holds the SettlementReceipt, if the caller knows it (e.g. from the finalize tx): scans only that block. */
+  atBlock?: bigint;
   /** First block to scan for SettlementReceipt (the deployment block). */
   fromBlock?: bigint;
   /** Max blocks per eth_getLogs request (providers cap it; Alchemy free tier = 10). Default 10 000. */
@@ -57,6 +61,17 @@ type Agreement = {
  *    resolve every ProofCondition to its ProofRegistry record. A proof is listed only when the registry holds it,
  *    it was issued at or before the settlement block, and its verifier matches the record.
  */
+const SETTLED = 4; // Status.Settled in ISettlementRegistry
+const REGISTRY_STATUS_ABI = [
+  {
+    type: "function",
+    name: "statusOf",
+    stateMutability: "view",
+    inputs: [{ name: "settlementId", type: "bytes32" }],
+    outputs: [{ name: "", type: "uint8" }],
+  },
+] as const;
+
 export async function buildReceipt(
   client: PublicClient,
   contracts: ReceiptContracts,
@@ -68,11 +83,23 @@ export async function buildReceipt(
   // A settlement id emits one SettlementReceipt: scan newest-first in provider-sized windows, stop at the first hit.
   const fetchLogs = (range: { fromBlock: bigint; toBlock: bigint }) =>
     client.getLogs({ address: modules, event: SETTLEMENT_RECEIPT, args: { settlementId }, ...range });
+  if (contracts.registry) {
+    const status = await client.readContract({
+      address: contracts.registry,
+      abi: REGISTRY_STATUS_ABI,
+      functionName: "statusOf",
+      args: [settlementId],
+    });
+    if (status !== SETTLED) {
+      throw new ReceiptError("no SettlementReceipt for this id (not settled, or wrong chain)", "NOT_SETTLED");
+    }
+  }
   let logs: Awaited<ReturnType<typeof fetchLogs>>;
   try {
     logs = await scanLogs({
       client,
-      fromBlock: contracts.fromBlock ?? 0n,
+      fromBlock: contracts.atBlock ?? contracts.fromBlock ?? 0n,
+      toBlock: contracts.atBlock,
       maxRange: contracts.logRange,
       maxRequests: contracts.maxLogRequests,
       newestFirst: true,
