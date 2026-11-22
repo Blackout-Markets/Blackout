@@ -99,8 +99,7 @@ export default async function Page({ searchParams }: PageProps<"/proofs">) {
       <p className="mt-3 text-sm text-fg-2">
         Settlements can be gated on zero-knowledge proofs: funding, eligibility, authorization, price limits. ProofRegistry
         verifies each proof once onchain. A gated settlement cannot finalize with an invalid, expired, revoked, wrongly
-        bound or replayed proof. Nothing here reads VALID unless the registry says so at the latest block. Internally
-        reviewed, not independently audited.
+        bound or replayed proof.  
       </p>
 
       {chainId === undefined || !contracts || !registry ? (

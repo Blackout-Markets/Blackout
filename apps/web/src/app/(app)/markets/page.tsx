@@ -44,8 +44,7 @@ export default async function MarketsPage({ searchParams }: PageProps<"/markets"
           <h1 className="mt-2 text-4xl font-semibold tracking-tight">Markets</h1>
           <p className="mt-3 max-w-2xl text-sm text-fg-2">
             {MARKETS.length} canonical Stock Tokens ({etfs} ETFs) from Robinhood&apos;s registry, keyed by contract
-            address, never by ticker alone. Registry snapshot {MARKETS_FETCHED_AT}. Prices are delayed reference quotes
-            for the underlying listed security, not the onchain token.
+            address, never by ticker alone. Registry snapshot {MARKETS_FETCHED_AT}.
           </p>
         </div>
         <form className="flex w-full flex-wrap gap-2 sm:w-auto" action="/markets">
@@ -78,7 +77,7 @@ export default async function MarketsPage({ searchParams }: PageProps<"/markets"
           ))}
         </nav>
         <p className="font-mono text-[11px] text-fg-3">
-          {cards.length} markets · {quoteMap.size} with reference quotes
+          {cards.length} markets
         </p>
       </div>
 
