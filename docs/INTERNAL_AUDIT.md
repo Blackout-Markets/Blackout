@@ -187,8 +187,19 @@ the 11 remaining mutants were killed: **205/205 killed**. None of the survivors 
 in the tests.
 
 `test/MerkleAppend.t.sol` compares the on-chain incremental append (BO-04) against a full tree recomputation for 1..12
-pairs of random leaves (fuzz, 1024 runs). Halmos 0.3 proves `check_fieldAmountRoundTrip`: for every
-|extAmount| < 2^248 the field encoding is in range and decodes back to the same signed amount. Gambit cannot parse
+pairs of random leaves (fuzz, 1024 runs). Halmos 0.3 proves, over all inputs (`bash script/halmos.sh`):
+- `check_fieldAmountRoundTrip`: for every |extAmount| < 2^248, the field encoding is in range and decodes back to
+  the same signed amount.
+- `check_eval1..4` (`CompositeSymbolic.t.sol`): for every op, every k, and every truth assignment of 1 to 4 leaves,
+  the short-circuit `isMet` returns the same answer as plain AND/OR/k-of-n counting, `explain` agrees and reports
+  exactly the true leaves, and every malformed node reverts.
+- `check_stateMachine` (`RegistrySymbolic.t.sol`): over every 4-step sequence of requested transitions, terminal
+  states never move, status never rewinds to None/Created, Settled is reached only from Funded, Refunded only from
+  Expired, Funded only from Created/PartiallyFunded and Invalidated only from Created, rejected transitions change
+  nothing, and `isFinal` is true exactly when the status is Settled.
+- `check_onlyModuleMoves`: no address other than the module of record can change the status.
+As a sanity check, a hand mutant that lets Expired move to Settled is caught (15 counterexamples). Each property
+also runs in CI as a 1024-run forge fuzz test. Gambit cannot parse
 the generated assembly in `Poseidon2.sol`, so its mutants are 0. That library is locked instead by the bb.js vectors,
 EMPTY_ROOT and the SDK root parity tests.
 
