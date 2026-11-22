@@ -9,9 +9,9 @@ export const LIVE_CAPABILITIES: ReadonlySet<Capability> = new Set<Capability>([]
 
 export const MILESTONES = [
   { id: "M0", name: "Foundation", status: "live" },
-  { id: "M1", name: "T1 Settlement core", status: "next" },
-  { id: "M2", name: "T2 Private market · Private Coordination", status: "next" },
-  { id: "M3", name: "T3 ZK shielded layer", status: "next" },
-  { id: "M4", name: "T4 Proof gates & receipts", status: "planned" },
-  { id: "M5", name: "T5 Agents · MCP · SDK · API", status: "planned" },
+  { id: "M1", name: "T1 Settlement core", status: "live" },
+  { id: "M2", name: "T2 Private market · Private Coordination", status: "live" },
+  { id: "M3", name: "T3 ZK shielded layer", status: "live" },
+  { id: "M4", name: "T4 Proof gates & receipts", status: "live" },
+  { id: "M5", name: "T5 Agents · MCP · SDK · API", status: "live" },
 ] as const;
