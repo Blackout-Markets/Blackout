@@ -29,7 +29,7 @@ const RPC_OVERRIDE: Record<number, string | undefined> = {
   [localAnvil.id]: process.env.RPC_LOCAL || undefined,
 };
 
-async function readJson(file: string): Promise<Record<string, unknown> | undefined> {
+export async function readJson(file: string): Promise<Record<string, unknown> | undefined> {
   try {
     return JSON.parse(await readFile(resolve(DEPLOYMENTS, file), "utf8"));
   } catch {
