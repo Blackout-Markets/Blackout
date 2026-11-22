@@ -65,9 +65,6 @@ export function ProveBench() {
         <button className="btn-signal" onClick={run} disabled={busy}>
           {busy ? "Proving in this tab" : res ? "Run again" : "Prove in this browser"}
         </button>
-        <p className="font-mono text-xs text-fg-3" aria-live="polite">
-          {busy && phase ? `${phase}…` : "Test notes, random keys. Nothing is sent anywhere."}
-        </p>
       </div>
       {error && (
         <p role="alert" className="mt-4 border-l-2 border-danger pl-3 font-mono text-xs text-danger">

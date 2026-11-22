@@ -248,10 +248,6 @@ export function PolicyBuilder({ chainId, markets, escrow, usd }: Props) {
             Download policy.json
           </button>
         </div>
-        <p className="mt-3 text-xs text-fg-3">
-          The signed file is what the agent runs with (BLACKOUT_POLICY for the MCP server). Signing costs nothing and
-          moves no funds.
-        </p>
       </section>
 
       <section className="panel p-6">

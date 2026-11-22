@@ -30,11 +30,6 @@ export default function Page() {
         </div>
         <PrivacyBadge mode="PRIVATE_COORDINATION" preview />
       </div>
-      <p className="mt-6 max-w-3xl border-l-2 border-warn pl-3 font-mono text-xs leading-relaxed text-fg-2">
-        Dev preview. The relay runs inside this app and keeps state in memory, so a restart clears it. Accepted terms
-        settle through the T1 escrow, which is public: this mode hides the negotiation, not the settlement. Shielded
-        settlement arrives with M3.
-      </p>
       <CoordinationDesk
         chainId={robinhoodTestnet.id}
         markets={markets}

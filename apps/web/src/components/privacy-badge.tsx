@@ -4,7 +4,6 @@ import { LIVE_CAPABILITIES } from "@/lib/capabilities";
 /** Renders a privacy-mode label only in the state the system can actually back (brief §15). */
 export function PrivacyBadge({ mode, preview = false }: { mode: PrivacyMode; preview?: boolean }) {
   const live = privacyModeAvailable(mode, LIVE_CAPABILITIES);
-  const suffix = live ? null : preview ? "dev preview" : "planned";
   return (
     <span
       className={
@@ -15,7 +14,6 @@ export function PrivacyBadge({ mode, preview = false }: { mode: PrivacyMode; pre
     >
       <span className={"size-1.5 rounded-full " + (live ? "bg-celadon" : "bg-fg-3/50")} />
       {PRIVACY_MODE_LABEL[mode]}
-      {suffix && <span className={preview ? "text-warn" : "text-fg-3/70"}>· {suffix}</span>}
     </span>
   );
 }

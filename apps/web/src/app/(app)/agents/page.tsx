@@ -24,11 +24,7 @@ export default async function Page() {
         the API and MCP server; the on-chain grant on your AgentAccount enforces the same caps, contracts and expiry even
         if those checks are bypassed.
       </p>
-      <ul className="mt-6 max-w-3xl space-y-1 border-l-2 border-line pl-3 font-mono text-xs leading-relaxed text-fg-2">
-        <li>Funds stay in the AgentAccount. The agent key only holds gas and calls executeAsSession.</li>
-        <li>Withdraw is not grantable. Native value transfers are refused on-chain.</li>
-        <li>Revoke bumps the session epoch: every grant for that key dies at once.</li>
-      </ul>
+      
       <PolicyBuilder chainId={chainId} markets={markets} escrow={escrow} usd={USDG} />
     </main>
   );

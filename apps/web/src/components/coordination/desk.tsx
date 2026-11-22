@@ -459,10 +459,7 @@ function Composer({
         </button>
       </div>
       {problem && <p className="font-mono text-xs text-danger">{problem}</p>}
-      <p className="text-xs leading-relaxed text-fg-3">
-        Size is encrypted to each invitee. Your limit never leaves this tab. The relay stores only commitments, the
-        market, the side and the expiry.
-      </p>
+      
     </form>
   );
 }
