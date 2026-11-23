@@ -10,6 +10,7 @@
  */
 import { evaluate, policyHash, requestDigest, type ActionRequest, type AgentAction } from "@blackout/agent-policy";
 import { hashTerms, type CoordinationKeyPair, type EscrowTerms, type QuoteBody, type RfqBody } from "@blackout/private-rfq";
+import type { AgreementStruct, PreparedTx } from "@blackout/api";
 import { Blackout, BlackoutApiError } from "@blackout/sdk";
 import type { AgentPolicy } from "@blackout/schemas";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -18,6 +19,7 @@ import {
   erc20Abi,
   formatUnits,
   getAddress,
+  keccak256,
   parseAbi,
   parseUnits,
   type Address,
@@ -54,9 +56,7 @@ const ACCOUNT_ABI = parseAbi([
 const NOT_IN_V1: Record<string, string> = {
   blackout_get_price: "no price oracle in v1; quotes are the price discovery (get_quotes)",
   blackout_create_private_intent: "public/private intents are not in v1; use blackout_create_rfq",
-  blackout_create_agreement: "agreements (AgreementEngine) are not exposed to agents in v1",
-  blackout_get_agreement: "agreements are not exposed to agents in v1",
-  blackout_cancel_agreement: "agreements are not exposed to agents in v1",
+  blackout_cancel_agreement: "agreements cannot be cancelled; they release when conditions hold or refund to the payer after the deadline (blackout_refund_agreement)",
   blackout_generate_funding_proof: "proofs are generated client-side with @blackout/circuits, not by the agent server",
   blackout_generate_authorization_proof: "proofs are generated client-side with @blackout/circuits, not by the agent server",
   blackout_verify_proof: "use blackout_get_receipt: receipts carry the verified proof ids",
@@ -65,6 +65,8 @@ const NOT_IN_V1: Record<string, string> = {
 
 type Result = { content: { type: "text"; text: string }[]; structuredContent?: Record<string, unknown>; isError?: boolean };
 const ok = (data: Record<string, unknown>): Result => ({ content: [{ type: "text", text: JSON.stringify(data, null, 2) }], structuredContent: data });
+const SETTLEMENT_CREATED = keccak256(new TextEncoder().encode("SettlementCreated(bytes32,address,bytes32)"));
+
 const err = (code: string, message: string, extra: Record<string, unknown> = {}): Result => ({
   content: [{ type: "text", text: JSON.stringify({ error: code, message, ...extra }, null, 2) }],
   structuredContent: { error: code, message, ...extra },
@@ -418,6 +420,74 @@ export function createBlackoutMcp(ctx: McpContext): McpServer {
       const deal = await ctx.sdk.settlement.get(item.settlementId);
       return ok({ settlementId: item.settlementId, status: deal.status, hashes, risk: tx.summary });
     });
+
+  // ── programmable agreements: compile on the API, lock funds only through the AgentAccount session ──
+
+  const agreements = new Map<string, AgreementStruct>(); // agreementId -> struct this agent created
+  tool("blackout_agreement_templates", "List programmable-agreement templates (arbiter escrow, milestone, panel, time lock, ...).", {}, async () => ok(await ctx.sdk.agreements.templates()), true);
+
+  tool(
+    "blackout_create_agreement",
+    "Lock funds from the AgentAccount in an AgreementEngine agreement built from a template. Released to the payee when the conditions hold; refundable to the AgentAccount after the deadline.",
+    {
+      template: z.string(),
+      params: z.record(z.string(), z.unknown()).default({}),
+      payee: z.string().regex(/^0x[0-9a-fA-F]{40}$/),
+      amount: Dec.describe("amount in the settlement asset"),
+      expiresInHours: z.number().min(1).max(24 * 30).default(72),
+      ...writeOpts,
+    },
+    (a) =>
+      once(a.idempotencyKey, a.dryRun, async () => {
+        const amount = parseUnits(a.amount, ctx.usd.decimals);
+        const deadline = now() + Math.round(a.expiresInHours * 3600);
+        const p = await ctx.sdk.agreements.prepare({ template: a.template, params: a.params, payer: ctx.account, payee: a.payee as Address, asset: ctx.usd.address, amount, deadline });
+        const [approve, create] = p.steps as [PreparedTx, PreparedTx];
+        // the locked asset must itself be an allowed market in the owner-signed policy
+        const d = await gate("FUND", { market: ctx.usd.address, contract: p.engine, notional: amount }, a.idempotencyKey ?? `agr-${now()}`);
+        const [perCall, daily] = await pc.readContract({ address: ctx.account, abi: ACCOUNT_ABI, functionName: "remainingToday", args: [ctx.agent.address, ctx.usd.address] });
+        if (amount > perCall || amount > daily) throw new Denied("ONCHAIN_LIMIT", `on-chain session allows ${toUsd(perCall)} per call / ${toUsd(daily)} left today`);
+        await asSession(approve.to, approve.data, false);
+        const plan = [`approve -> ${approve.to}`, `create -> ${create.to}`];
+        if (a.dryRun) return ok({ dryRun: true, wouldDo: "create_agreement", risk: create.summary, termsHash: p.termsHash, via: `AgentAccount ${ctx.account}.executeAsSession`, plan, decision: d });
+        const hashes: Hex[] = [(await asSession(approve.to, approve.data, true))!];
+        hashes.push((await asSession(create.to, create.data, true))!);
+        const r = await pc.waitForTransactionReceipt({ hash: hashes[1]! });
+        const id = r.logs.find((l) => l.topics[0] === SETTLEMENT_CREATED)?.topics[1] as Hex | undefined;
+        if (!id) throw new Denied("NO_ID", "agreement created but no SettlementCreated log found");
+        spentToday().usd += amount;
+        agreements.set(id.toLowerCase(), p.agreement);
+        return ok({ agreementId: id, termsHash: p.termsHash, agreement: p.agreement, hashes, risk: create.summary });
+      }),
+  );
+
+  tool(
+    "blackout_get_agreement",
+    "Live state of an agreement this agent created: each condition met or not, and whether it can be finalized or refunded now.",
+    { agreementId: B32 },
+    async ({ agreementId }) => {
+      const ag = agreements.get(agreementId.toLowerCase());
+      if (!ag) return err("NOT_FOUND", "this agent did not create that agreement in this session (the struct is needed to read it)");
+      return ok({ ...(await ctx.sdk.agreements.status(agreementId as Hex, ag)), agreement: ag });
+    },
+    true,
+  );
+
+  tool(
+    "blackout_refund_agreement",
+    "After the deadline, return an agreement's locked funds to the AgentAccount. Anyone may send it; this sends from the agent's session.",
+    { agreementId: B32, ...writeOpts },
+    (a) =>
+      once(a.idempotencyKey, a.dryRun, async () => {
+        const ag = agreements.get(a.agreementId.toLowerCase());
+        if (!ag) throw new Denied("NOT_FOUND", "this agent did not create that agreement in this session");
+        const tx = await ctx.sdk.agreements.prepareRefund(a.agreementId as Hex, ag, ctx.account);
+        const d = await gate("REFUND", { contract: tx.to }, a.idempotencyKey ?? `agr-ref-${now()}`);
+        await asSession(tx.to, tx.data, false);
+        if (a.dryRun) return ok({ dryRun: true, wouldDo: "refund_agreement", risk: tx.summary, decision: d });
+        return ok({ hash: await asSession(tx.to, tx.data, true), risk: tx.summary });
+      }),
+  );
 
   tool("blackout_fund_settlement", "Fund this agent's side of an accepted RFQ's escrow from the AgentAccount (approve + fund via session).", { rfqId: B32, ...writeOpts }, settle("fund"));
   tool("blackout_refund", "After the deadline, return deposits of an accepted RFQ's escrow.", { rfqId: B32, ...writeOpts }, settle("refund"));

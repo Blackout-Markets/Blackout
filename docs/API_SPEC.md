@@ -37,7 +37,7 @@ Client: `packages/sdk` (`new Blackout({ baseUrl, chainId, signer, coordinationKe
 | GET | /agents/:agent/policy?account=&token= | - | on-chain session + remaining limits |
 | POST | /agents/:agent/simulate | owner-signed policy + agent-signed request | dry-run of the section 11.2 pipeline, nothing executes |
 
-Not in v1 (501 `NOT_IN_V1`): `intents`, `agreements`, `proofs`, `finalize`
+Not in v1 (501 `NOT_IN_V1`): `intents`, `proofs`, `finalize`
 (T1 escrow settles atomically on the second fund).
 
 ## Negotiation (counter / revise)
@@ -47,6 +47,24 @@ with a new quote plus `Revise {rfqId, replaces, quoteId}`; the relay retires the
 inbox) and it can no longer be accepted. A failed revision leaves the old quote live. Inbox items carry `counters`
 (sent by the maker / received by the quoter) and `replaced`. SDK: `rfq.counter`, `rfq.getCounters`, `rfq.revise`.
 MCP: `blackout_counter_quote`, `blackout_get_counters`, `blackout_revise_quote` (dry-run only, like submit_quote).
+
+## Agreements (AgreementEngine templates)
+| Method | Path | Notes |
+|---|---|---|
+| GET | /agreements/templates | `arbiter_escrow, delivery_vs_payment, milestone, panel, payer_or_arbiter, after_deal, time_lock` with their params |
+| POST | /agreements | `{template, params} \| {conditions}` + `payer, payee, asset, amount, deadline` -> `{agreement, termsHash, steps:[approve, create]}`; asset and every module must be allowlisted in the factory |
+| POST | /agreements/:id/status | body `{agreement}` -> per-condition `met`, registry status, `canFinalize`, `canRefund`; wrong struct -> 409 `TERMS_MISMATCH` |
+| POST | /agreements/:id/attest | body `{from}` -> unsigned `AttestationCondition.attest(id)` |
+| POST | /agreements/:id/finalize, /refund | body `{agreement, from}`; refused with 409 `CONDITIONS_UNMET` / `PAST_DEADLINE` / `NOT_EXPIRED` / `CLOSED` instead of a reverting tx |
+
+Condition specs: `time_after {at}`, `before {at}`, `attest {by}`, `deal_settled {settlementId}`, and groups
+`all|any {of}` / `threshold {k, of}` (CompositeCondition, max 8 per group, 4 levels). `termsHash` equals
+`AgreementEngine.hashAgreement` (vector locked in packages/api/test/agreements.test.ts; every template is checked
+against the deployed engine by `pnpm --filter @blackout/api e2e:agreements`). The id of a created agreement is
+`topics[1]` of `SettlementFactory.SettlementCreated` in the create receipt (`GET /api/agreements/created?tx=`).
+MCP: `blackout_agreement_templates`, `blackout_create_agreement` (funds move only via the AgentAccount session; the
+policy must allow the asset as a market and AgreementEngine as a contract, and the session must grant
+`create`/`refund` selectors), `blackout_get_agreement`, `blackout_refund_agreement`.
 
 ## Discovery
 `/llms.txt`, `/openapi.json` (OpenAPI 3.1) and `/.well-known/agent-card.json` are generated at request time from the

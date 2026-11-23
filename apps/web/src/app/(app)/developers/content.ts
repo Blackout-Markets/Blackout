@@ -1,6 +1,6 @@
 /** Static reference content for /developers. Every route, method and tool here exists in the repo (docs/API_SPEC.md). */
 
-export type Auth = "none" | "eip712" | "signed-read" | "api-key" | "body";
+export type Auth = "none" | "eip712" | "signed-read" | "api-key" | "body" | "unsigned";
 
 export type Route = { method: "GET" | "POST" | "DELETE"; path: string; auth: Auth; what: string; notes?: string };
 
@@ -10,6 +10,7 @@ export const AUTH_LABEL: Record<Auth, string> = {
   "signed-read": "signed read",
   "api-key": "x-api-key",
   body: "{ from, terms }",
+  unsigned: "returns unsigned tx",
 };
 
 export const ROUTE_GROUPS: { title: string; blurb: string; routes: Route[] }[] = [
@@ -63,6 +64,24 @@ export const ROUTE_GROUPS: { title: string; blurb: string; routes: Route[] }[] =
         notes: "terms must hash to the deal id, otherwise 409 TERMS_MISMATCH.",
       },
       { method: "POST", path: "/settlements/:id/refund", auth: "body", what: "Prepare a refund.", notes: "Only after the deadline (NOT_EXPIRED before)." },
+    ],
+  },
+  {
+    title: "Agreements",
+    blurb: "Programmable escrow on AgreementEngine. Templates compile to the exact on-chain struct; you sign and send the calls.",
+    routes: [
+      { method: "GET", path: "/agreements/templates", auth: "none", what: "Templates: arbiter_escrow, delivery_vs_payment, milestone, panel, payer_or_arbiter, after_deal, time_lock." },
+      {
+        method: "POST",
+        path: "/agreements",
+        auth: "unsigned",
+        what: "Compile { template, params, payer, payee, asset, amount, deadline } (or raw conditions) into the struct + approve and create calls.",
+        notes: "Checks the asset and every condition module against the factory allowlist.",
+      },
+      { method: "POST", path: "/agreements/:id/status", auth: "unsigned", what: "Per-condition result, registry status, canFinalize / canRefund. Body: { agreement }." },
+      { method: "POST", path: "/agreements/:id/attest", auth: "unsigned", what: "Unsigned attest call for { from }. Counts only where a condition names that wallet." },
+      { method: "POST", path: "/agreements/:id/finalize", auth: "unsigned", what: "Unsigned release to the payee.", notes: "409 CONDITIONS_UNMET or PAST_DEADLINE when it would revert." },
+      { method: "POST", path: "/agreements/:id/refund", auth: "unsigned", what: "Unsigned refund to the payer.", notes: "Only after the deadline (NOT_EXPIRED before)." },
     ],
   },
   {
@@ -160,6 +179,15 @@ export const SDK_GROUPS: { ns: string; methods: SdkMethod[] }[] = [
   },
   { ns: "receipts", methods: [{ call: "get(settlementId)", does: "Public receipt." }] },
   {
+    ns: "agreements",
+    methods: [
+      { call: "templates()", does: "List agreement templates." },
+      { call: "prepare({ template, params, payee, asset, amount, deadline })", does: "Struct + approve and create calls (send with settlement.execute)." },
+      { call: "status(id, agreement)", does: "Live condition results." },
+      { call: "prepareAttest(id) / prepareFinalize(id, a) / prepareRefund(id, a)", does: "Unsigned attest, release and refund calls." },
+    ],
+  },
+  {
     ns: "webhooks",
     methods: [
       { call: "create(url, events)", does: "Subscribe. Store the returned secret.", needs: "apiKey" },
@@ -193,6 +221,10 @@ export const MCP_TOOLS: { name: string; kind: "read" | "write"; does: string }[]
   { name: "blackout_accept_quote", kind: "write", does: "Accept a quote." },
   { name: "blackout_fund_settlement", kind: "write", does: "Approve + fund the agent's side via the session key." },
   { name: "blackout_refund", kind: "write", does: "Refund after the deadline." },
+  { name: "blackout_agreement_templates", kind: "read", does: "List agreement templates." },
+  { name: "blackout_get_agreement", kind: "read", does: "Condition results of an agreement the agent created." },
+  { name: "blackout_create_agreement", kind: "write", does: "Lock funds from the AgentAccount in a template agreement." },
+  { name: "blackout_refund_agreement", kind: "write", does: "Return an expired agreement's funds to the AgentAccount." },
 ];
 
 export const STEPS: { n: string; title: string; body: string }[] = [

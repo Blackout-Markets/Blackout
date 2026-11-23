@@ -9,7 +9,8 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p .",
     "lint": "tsc --noEmit -p .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "e2e:agreements": "tsx scripts/agreements-e2e.ts"
   },
   "dependencies": {
     "@blackout/agent-policy": "workspace:*",

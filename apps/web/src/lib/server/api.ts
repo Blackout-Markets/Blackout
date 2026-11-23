@@ -2,7 +2,7 @@ import { alertWebhook, codeCheck, createApi, governanceCheck, Monitor, rpcCheck,
 import { getAddress, isAddress } from "viem";
 import { DEFAULT_CHAIN, localAnvil, robinhoodTestnet } from "@blackout/chains";
 import { canonicalMarkets } from "@blackout/market-data";
-import { clientFor, lookupReceipt, receiptContracts } from "./receipts";
+import { clientFor, lookupReceipt, readJson, receiptContracts } from "./receipts";
 import { relay } from "./relay";
 
 const CHAINS = [robinhoodTestnet.id, localAnvil.id];
@@ -80,6 +80,23 @@ export const apiV1 = createApi({
   chainIds: CHAINS,
   markets: (chainId) => canonicalMarkets().filter((m) => m.chainId === chainId),
   escrow: async (chainId) => (await receiptContracts(chainId))?.escrow,
+  agreements: async (chainId) => {
+    const t1 = await readJson(`chain-${chainId}.json`);
+    const a = (k: string) => (typeof t1?.[k] === "string" && isAddress(t1[k] as string) ? getAddress(t1[k] as string) : undefined);
+    const engine = a("AgreementEngine");
+    const factory = a("SettlementFactory");
+    if (!engine || !factory) return undefined;
+    return {
+      engine,
+      factory,
+      registry: a("SettlementRegistry"),
+      time: a("TimeCondition"),
+      deadline: a("DeadlineCondition"),
+      settlement: a("SettlementCondition"),
+      attestation: a("AttestationCondition"),
+      composite: a("CompositeCondition"),
+    };
+  },
   client: clientFor,
   receipt: lookupReceipt,
   webhooks: webhookHub,

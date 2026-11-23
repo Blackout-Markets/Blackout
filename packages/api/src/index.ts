@@ -14,6 +14,7 @@ import {
   type EscrowTerms as Terms,
 } from "@blackout/private-rfq";
 import { BILATERAL_ESCROW_ABI } from "@blackout/proofs";
+import { z } from "zod";
 import { AgentPolicy, type BlackoutReceipt, type Market } from "@blackout/schemas";
 import {
   encodeFunctionData,
@@ -30,9 +31,11 @@ import {
 } from "viem";
 
 import { WebhookError, type WebhookHub } from "./webhooks";
+import { AgreementError, agreementStatus, prepareAgreement, prepareAttest, prepareCall, TEMPLATES, type AgreementContracts, type AgreementStruct } from "./agreements";
 
 export * from "./monitor";
 export * from "./webhooks";
+export * from "./agreements";
 export const API_VERSION = "v1";
 
 export type ReceiptLookup = { ok: true; receipt: BlackoutReceipt } | { ok: false; status: number; error: string };
@@ -44,6 +47,8 @@ export type ApiDeps = {
   markets: (chainId: number) => Market[];
   /** T1 deployment for a chain, undefined if none. */
   escrow: (chainId: number) => Promise<Address | undefined>;
+  /** AgreementEngine + condition modules for a chain; undefined if none. */
+  agreements?: (chainId: number) => Promise<AgreementContracts | undefined>;
   client: (chainId: number) => PublicClient | undefined;
   receipt: (chainId: number, id: string) => Promise<ReceiptLookup>;
   now?: () => number;
@@ -97,7 +102,6 @@ const AGENT_ACCOUNT_ABI = parseAbi([
 
 const NOT_IN_V1: Record<string, string> = {
   intents: "public intents are not offered in v1; use a private RFQ (POST /rfqs)",
-  agreements: "agreements are created on chain via AgreementEngine; v1 exposes settlements and receipts",
   proofs: "proofs are generated client-side (@blackout/circuits); v1 does not accept witnesses",
   finalize: "T1 escrow settles atomically when the second party funds; there is no separate finalize",
 };
@@ -240,6 +244,44 @@ export function createApi(deps: ApiDeps): (req: Request) => Promise<Response> {
         tx: { to: token, data: encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [deal.escrow, BigInt(amount)] }) },
       },
     };
+  };
+
+  const agreementCall = async <T>(f: () => Promise<T>): Promise<T> => {
+    try {
+      return await f();
+    } catch (e) {
+      if (e instanceof AgreementError) throw bad(e.message);
+      throw e;
+    }
+  };
+  const engineFor = async (chainId: number) => {
+    const c = await deps.agreements?.(chainId);
+    if (!c) throw new ApiError(404, "NOT_DEPLOYED", `no AgreementEngine on chain ${chainId}`);
+    return c;
+  };
+  const AgreementBody = z.object({
+    payer: z.string(),
+    payee: z.string(),
+    asset: z.string(),
+    amount: z.string().regex(/^\d+$/),
+    deadline: z.number().int(),
+    salt: z.string().regex(/^0x[0-9a-fA-F]{64}$/),
+    conditions: z.array(z.object({ module: z.string().regex(/^0x[0-9a-fA-F]{40}$/), params: z.string().regex(/^0x([0-9a-fA-F]{2})*$/) })).min(1).max(16),
+  });
+  const agreementOf = (b: unknown): AgreementStruct => {
+    const r = AgreementBody.safeParse((b as { agreement?: unknown })?.agreement);
+    if (!r.success) throw bad("`agreement` must be the AgreementEngine.Agreement struct returned by POST /agreements");
+    return { ...r.data, payer: getAddress(r.data.payer), payee: getAddress(r.data.payee), asset: getAddress(r.data.asset), salt: r.data.salt as Hex, conditions: r.data.conditions.map((x) => ({ module: getAddress(x.module), params: x.params as Hex })) };
+  };
+  const fromOf = (b: unknown) => {
+    const f = (b as { from?: string })?.from;
+    if (!f || !isAddress(f)) throw bad("`from` must be the caller's address");
+    return getAddress(f);
+  };
+  const B32 = /^0x[0-9a-fA-F]{64}$/;
+  const idOf = (id: string) => {
+    if (!B32.test(id)) throw bad("agreement id must be bytes32 (the SettlementCreated id)");
+    return id as Hex;
   };
 
   const simulate = async (c: Ctx, agent: string) => {
@@ -388,6 +430,54 @@ export function createApi(deps: ApiDeps): (req: Request) => Promise<Response> {
     ["GET", "settlements/:id", async (c, [id]) => readDeal(c.chainId, id!)],
     ["POST", "settlements/:id/fund", async (c, [id]) => prepare(c, id!, "fund")],
     ["POST", "settlements/:id/refund", async (c, [id]) => prepare(c, id!, "refund")],
+    ["GET", "agreements/templates", async () => ({ templates: TEMPLATES.map(({ build: _b, ...t }) => t) })],
+    [
+      "POST",
+      "agreements",
+      async (c) =>
+        agreementCall(async () => {
+          const ct = await engineFor(c.chainId);
+          const salt = keccak256(stringToHex(`${now()}:${Math.random()}:${JSON.stringify(c.body)}`));
+          return prepareAgreement(c.body as never, ct, c.chainId, now(), deps.client(c.chainId), salt);
+        }),
+    ],
+    [
+      "POST",
+      "agreements/:id/status",
+      async (c, [id]) => {
+        const ct = await engineFor(c.chainId);
+        const client = deps.client(c.chainId);
+        if (!client) throw new ApiError(404, "NOT_DEPLOYED", `no RPC for chain ${c.chainId}`);
+        const r = await agreementStatus(client, ct, idOf(id!), agreementOf(c.body), now());
+        if (!r.termsMatch) throw new ApiError(r.exists ? 409 : 404, r.exists ? "TERMS_MISMATCH" : "NOT_FOUND", r.exists ? "agreement does not hash to this id" : "no agreement with this id");
+        return r;
+      },
+    ],
+    [
+      "POST",
+      "agreements/:id/attest",
+      async (c, [id]) => prepareAttest(await engineFor(c.chainId), c.chainId, idOf(id!), fromOf(c.body)),
+    ],
+    ...(["finalize", "refund"] as const).map(
+      (kind) =>
+        [
+          "POST",
+          `agreements/:id/${kind}`,
+          async (c: Ctx, [id]: string[]) => {
+            const ct = await engineFor(c.chainId);
+            const a = agreementOf(c.body);
+            const client = deps.client(c.chainId);
+            if (client) {
+              const st = await agreementStatus(client, ct, idOf(id!), a, now());
+              if (!st.termsMatch) throw new ApiError(409, "TERMS_MISMATCH", "agreement does not hash to this id");
+              if (st.closed) throw new ApiError(409, "CLOSED", "agreement is already closed");
+              if (kind === "finalize" && !st.canFinalize) throw new ApiError(409, now() > a.deadline ? "PAST_DEADLINE" : "CONDITIONS_UNMET", now() > a.deadline ? "past the deadline; use refund" : "not every condition holds yet");
+              if (kind === "refund" && !st.canRefund) throw new ApiError(409, "NOT_EXPIRED", `refund opens after the deadline (${a.deadline})`);
+            }
+            return prepareCall(ct, c.chainId, kind, idOf(id!), a, fromOf(c.body));
+          },
+        ] as [string, string, Handler],
+    ),
     [
       "GET",
       "receipts/:id",

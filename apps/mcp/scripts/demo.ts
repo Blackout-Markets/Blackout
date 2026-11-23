@@ -67,8 +67,8 @@ const policy = AgentPolicy.parse({
   agentKey: agent.address,
   validAfter: now - 60,
   validUntil: now + 3600,
-  allowedMarkets: [nvda],
-  allowedContracts: [dep.BilateralEscrow],
+  allowedMarkets: [nvda, usdg], // usdg: the agent may lock USDG in agreements
+  allowedContracts: [dep.BilateralEscrow, dep.AgreementEngine],
   allowedActions: ["CREATE_RFQ", "COUNTER", "ACCEPT", "FUND", "REFUND"],
   maxPerTradeUsd: "1000",
   maxDailyUsd: "1500",
@@ -76,14 +76,19 @@ const policy = AgentPolicy.parse({
   policyNonce: `0x${"0".repeat(63)}1`,
 });
 const T = "(address,address,address,uint256,address,uint256,uint64,bytes32)";
+const AG = "(address,address,address,uint256,uint64,bytes32,(address,bytes)[])";
 const g = toSessionGrant(
   policy,
   {
     FUND: [
       { target: usdg, selector: toFunctionSelector("approve(address,uint256)") },
       { target: dep.BilateralEscrow, selector: toFunctionSelector(`fund(bytes32,${T})`) },
+      { target: dep.AgreementEngine, selector: toFunctionSelector(`create(${AG})`) },
     ],
-    REFUND: [{ target: dep.BilateralEscrow, selector: toFunctionSelector(`refund(bytes32,${T})`) }],
+    REFUND: [
+      { target: dep.BilateralEscrow, selector: toFunctionSelector(`refund(bytes32,${T})`) },
+      { target: dep.AgreementEngine, selector: toFunctionSelector(`refund(bytes32,${AG})`) },
+    ],
   },
   { address: usdg, decimals: 6 },
 );
@@ -98,6 +103,16 @@ const handler = createApi({
   chainIds: [31337],
   markets: () => [],
   escrow: async () => dep.BilateralEscrow,
+  agreements: async () => ({
+    engine: dep.AgreementEngine,
+    factory: dep.SettlementFactory,
+    registry: dep.SettlementRegistry,
+    time: dep.TimeCondition,
+    deadline: dep.DeadlineCondition,
+    settlement: dep.SettlementCondition,
+    attestation: dep.AttestationCondition,
+    composite: dep.CompositeCondition,
+  }),
   client: () => pub as never,
   receipt: async (_c, id) => {
     try {
@@ -220,6 +235,27 @@ const pol2 = await call("blackout_get_agent_policy");
 console.log(`remaining today ${pol2.onchain.remainingDailyUsd} USDG (spent ${pol2.spentTodayUsd})`);
 const rc = await call("blackout_get_receipt", { settlementId });
 console.log(`receipt: ${rc.receipt.settlementId === settlementId ? "ok" : "MISMATCH"}`);
+// programmable agreement from a template, locked from the AgentAccount via the session key
+const arbiter = privateKeyToAccount(generatePrivateKey());
+const payee = privateKeyToAccount(generatePrivateKey());
+await wait(await W.sendTransaction({ to: arbiter.address, value: 10n ** 17n }));
+const tpl = await call("blackout_agreement_templates");
+console.log(`agreement templates: ${tpl.templates.map((t: any) => t.id).join(", ")}`);
+const adry = await call("blackout_create_agreement", { template: "arbiter_escrow", params: { arbiter: arbiter.address }, payee: payee.address, amount: "50", expiresInHours: 24, dryRun: true });
+must(!adry.isError, `agreement dry run: ${adry.message}`);
+console.log(`agreement dry run: ${adry.risk}`);
+const ag = await call("blackout_create_agreement", { template: "arbiter_escrow", params: { arbiter: arbiter.address }, payee: payee.address, amount: "50", expiresInHours: 24, idempotencyKey: "agr-1" });
+must(!ag.isError, `create agreement: ${ag.message}`);
+const st1 = await call("blackout_get_agreement", { agreementId: ag.agreementId });
+console.log(`agreement ${ag.agreementId.slice(0, 12)}… ${st1.registryStatus}, met=${st1.conditionsMet}`);
+const A = new Blackout({ baseUrl: "http://x", chainId: 31337, signer: { address: arbiter.address, signTypedData: (x) => arbiter.signTypedData(x as never) }, walletClient: wallet(arbiter), publicClient: pub, fetch: handler });
+await A.settlement.execute(await A.agreements.prepareAttest(ag.agreementId), { confirm: true });
+await A.settlement.execute(await A.agreements.prepareFinalize(ag.agreementId, ag.agreement), { confirm: true });
+const st2 = await call("blackout_get_agreement", { agreementId: ag.agreementId });
+const paid = await pub.readContract({ address: usdg, abi: erc20Abi, functionName: "balanceOf", args: [payee.address] });
+console.log(`arbiter attested + finalized -> ${st2.registryStatus}; payee received ${Number(paid) / 1e6} USDG`);
+must(st2.registryStatus === "Settled" && paid === 50n * 10n ** 6n, "agreement paid");
+
 const nv1 = await call("blackout_finalize_settlement");
 console.log(`finalize_settlement: ${nv1.error} — ${nv1.message}`);
 console.log("mcp demo ok");

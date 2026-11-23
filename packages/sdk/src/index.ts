@@ -14,7 +14,18 @@
  */
 import type { ActionRequest, Decision, PolicyState } from "@blackout/agent-policy";
 import { POLICY_TYPED, requestDigest } from "@blackout/agent-policy";
-import type { DealView, PreparedTx } from "@blackout/api";
+import type { AgreementStruct, DealView, PreparedTx } from "@blackout/api";
+
+export type PreparedAgreement = { template?: string; conditions: unknown[]; agreement: AgreementStruct; termsHash: Hex; engine: Address; steps: PreparedTx[] };
+export type AgreementStatus = {
+  id: Hex;
+  closed: boolean;
+  registryStatus?: string;
+  conditionsMet: boolean;
+  conditions: { index: number; module: Address; met: boolean }[];
+  canFinalize: boolean;
+  canRefund: boolean;
+};
 import {
   acceptRequest,
   buildCounter,
@@ -256,6 +267,19 @@ export class Blackout {
 
   readonly receipts = {
     get: (settlementId: Hex) => this.request<BlackoutReceipt>("GET", `/receipts/${settlementId}`),
+  };
+
+  // ── programmable agreements (AgreementEngine). The API returns unsigned calls; `settlement.execute` sends them. ──
+
+  readonly agreements = {
+    templates: () => this.request<{ templates: { id: string; title: string; about: string; params: { name: string; type: string; about: string }[] }[] }>("GET", "/agreements/templates"),
+    /** Compile a template (or raw `conditions`) into the engine struct plus approve + create calls for the payer. */
+    prepare: (input: { template?: string; params?: Record<string, unknown>; conditions?: unknown[]; payer?: Address; payee: Address; asset: Address; amount: bigint | string; deadline: number }) =>
+      this.request<PreparedAgreement>("POST", "/agreements", { body: { ...input, payer: input.payer ?? this.walletAddress(), amount: input.amount.toString() } }),
+    status: (id: Hex, agreement: AgreementStruct) => this.request<AgreementStatus>("POST", `/agreements/${id}/status`, { body: { agreement } }),
+    prepareAttest: (id: Hex, from?: Address) => this.request<PreparedTx>("POST", `/agreements/${id}/attest`, { body: { from: from ?? this.walletAddress() } }),
+    prepareFinalize: (id: Hex, agreement: AgreementStruct, from?: Address) => this.request<PreparedTx>("POST", `/agreements/${id}/finalize`, { body: { agreement, from: from ?? this.walletAddress() } }),
+    prepareRefund: (id: Hex, agreement: AgreementStruct, from?: Address) => this.request<PreparedTx>("POST", `/agreements/${id}/refund`, { body: { agreement, from: from ?? this.walletAddress() } }),
   };
 
   // ── agents ──

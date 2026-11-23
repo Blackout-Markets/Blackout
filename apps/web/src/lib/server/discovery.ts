@@ -30,6 +30,7 @@ const AUTH_TEXT: Record<Auth, string> = {
   "signed-read": "signed read (authorization: Blackout <base64 ReadRequest>)",
   "api-key": "x-api-key",
   body: "body { from, terms }",
+  unsigned: "JSON body, returns unsigned transaction(s)",
 };
 
 const routes = (): Route[] => ROUTE_GROUPS.flatMap((g) => g.routes);
