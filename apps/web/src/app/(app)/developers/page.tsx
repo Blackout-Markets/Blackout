@@ -183,6 +183,13 @@ export default async function Page() {
         SDK and an MCP server for agents. These are the same primitives this app runs on.
       </p>
 
+      <p className="mt-4 flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs text-fg-3">
+        <span>For agents:</span>
+        <a className="text-fg-2 hover:text-fg" href="/llms.txt">llms.txt</a>
+        <a className="text-fg-2 hover:text-fg" href="/openapi.json">openapi.json</a>
+        <a className="text-fg-2 hover:text-fg" href="/.well-known/agent-card.json">agent-card.json</a>
+      </p>
+
       <nav className="mt-8 flex flex-wrap gap-2 text-xs" aria-label="On this page">
         {TOC.map(([id, t]) => (
           <a key={id} href={`#${id}`} className="rounded-full border border-line px-3 py-1 text-fg-2 hover:text-fg">
