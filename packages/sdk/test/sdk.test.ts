@@ -82,6 +82,32 @@ describe("REST v1 + SDK", () => {
     expect(view).not.toContain("6900000000");
   });
 
+  it("negotiation: counter -> revise at the counter price -> accept the revision", async () => {
+    const [m, q] = [party(), party()];
+    const [maker, quoter] = [m.sdk(), q.sdk()];
+    await maker.keys.register();
+    await quoter.keys.register();
+    const { rfqId } = await maker.rfq.open({ market: NVDA, side: "BUY", size: 10n ** 18n, limitPayAmount: 100_000_000n, settlementAsset: USDG, ttlSeconds: 600, invitees: [q.acct.address] });
+    await quoter.rfq.quote(rfqId, 120_000_000n, { settleBy: t + 3600 });
+    const [first] = await maker.rfq.getQuotes(rfqId);
+    const c = await maker.rfq.counter(first!, 95_000_000n, { note: "best I can do" });
+    expect(c.status).toBe("NEGOTIATING");
+
+    const [got] = await quoter.rfq.getCounters(rfqId);
+    expect(got!.body.payAmount).toBe("95000000");
+    expect(got!.body.note).toBe("best I can do");
+    const rev = await quoter.rfq.revise(rfqId, first!.quote.quoteId as Hex, BigInt(got!.body.payAmount), { settleBy: t + 3600 });
+    expect(rev.replaces).toBe(first!.quote.quoteId);
+
+    const item = await maker.rfq.get(rfqId);
+    expect(item.replaced).toEqual([first!.quote.quoteId]);
+    const live = (await maker.rfq.getQuotes(rfqId)).filter((x) => !item.replaced.includes(x.quote.quoteId as Hex));
+    expect(live.map((x) => x.body.terms.payAmount)).toEqual(["95000000"]);
+    await expect(maker.rfq.accept(rfqId, first!)).rejects.toMatchObject({ status: 409, code: "RELAY_REJECTED" });
+    expect((await maker.rfq.accept(rfqId, live[0]!)).status).toBe("ACCEPTED");
+    expect(JSON.stringify(item)).not.toContain("95000000");
+  });
+
   it("idempotency: replay returns the first response, a different body under the same key is refused", async () => {
     const p = party();
     const key = randomCoordinationKey();
@@ -99,6 +125,7 @@ describe("REST v1 + SDK", () => {
     const b = party().sdk();
     const get = (p: string) => handler(new Request(`http://x/api/v1${p}`));
     expect((await get("/markets?chainId=1")).status).toBe(400);
+    expect((await handler(new Request("http://x/api/v1/quotes/0x01/counter", { method: "POST", body: "{}" }))).status).toBe(400);
     const r = await get("/intents/abc");
     expect(r.status).toBe(501);
     expect(((await r.json()) as { error: { code: string } }).error.code).toBe("NOT_IN_V1");

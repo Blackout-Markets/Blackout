@@ -2,12 +2,15 @@
 
 import {
   acceptRequest,
+  buildCounter,
   buildQuote,
+  buildRevision,
   buildRfq,
   cancelRequest,
   checkQuote,
   deriveCoordinationKey,
   keyRequest,
+  openCounter,
   openInvitation,
   openQuote,
   readRequest,
@@ -271,6 +274,26 @@ function Workspace({
                       await refresh();
                     })
                   }
+                  onCounter={(quoteId, pay) =>
+                    run("counter", async () => {
+                      const q = it.quotes.find((x) => x.quoteId.toLowerCase() === quoteId.toLowerCase());
+                      if (!q) throw new Error("quote not found");
+                      const quoterKey = await lookupKey(q.sender as Address);
+                      if (!quoterKey) throw new Error("quoter has no inbox key");
+                      const { request } = await buildCounter(signer!, chainId, q, quoterKey, pay, Math.min(it.rfq.expiresAt, nowSec() + 600));
+                      await api("counter", request);
+                      await refresh();
+                    })
+                  }
+                  onRevise={(replaces, pay) =>
+                    run("revise", async () => {
+                      const body = openInvitation(key, signer!.address, it);
+                      const terms = termsFor(it.rfq, BigInt(body.size), signer!.address, pay, nowSec() + 3600);
+                      if (!it.makerKey) throw new Error("maker has no inbox key");
+                      await api("revise", await buildRevision(signer!, chainId, it.rfq, it.makerKey, replaces, terms, it.rfq.expiresAt));
+                      await refresh();
+                    })
+                  }
                   onAccept={(quoteId, termsHash) =>
                     run("accept", async () => {
                       await api("accept", await acceptRequest(signer!, chainId, it.rfq.id as Hex, quoteId, termsHash));
@@ -472,6 +495,8 @@ function InboxRow({
   settlement,
   busy,
   onQuote,
+  onCounter,
+  onRevise,
   onAccept,
   onCancel,
 }: {
@@ -482,6 +507,8 @@ function InboxRow({
   settlement: DeskAsset;
   busy: boolean;
   onQuote: (pay: bigint) => void;
+  onCounter: (quoteId: Hex, pay: bigint) => void;
+  onRevise: (replaces: Hex, pay: bigint) => void;
   onAccept: (quoteId: Hex, termsHash: Hex) => void;
   onCancel: () => void;
 }) {
@@ -491,8 +518,22 @@ function InboxRow({
   const sym = market?.symbol ?? short(rfq.marketAddress);
   const fmtPay = (v: string | bigint) =>
     `${Number(formatUnits(BigInt(v), settlement.decimals)).toLocaleString("en-US")} ${settlement.symbol}`;
-  const open = rfq.status === "OPEN" || rfq.status === "QUOTING";
+  const open = rfq.status === "OPEN" || rfq.status === "QUOTING" || rfq.status === "NEGOTIATING";
   const [pay, setPay] = useState("");
+  const [counterFor, setCounterFor] = useState<Hex | null>(null);
+  const [counterPay, setCounterPay] = useState("");
+  const isReplaced = (id: string) => item.replaced.some((x) => x.toLowerCase() === id.toLowerCase());
+  const myCounters = useMemo(() => {
+    const out: Record<string, { pay: string; note?: string }> = {};
+    for (const c of item.counters) {
+      try {
+        const b = item.role === "invitee" ? openCounter(myKey, c) : null;
+        if (b) out[c.quoteId.toLowerCase()] = { pay: b.payAmount, note: b.note };
+        else out[c.quoteId.toLowerCase()] = { pay: "" };
+      } catch {}
+    }
+    return out;
+  }, [item.counters, item.role, myKey]);
 
   // Plaintext is recovered locally: maker from tab storage, invitee by opening the envelope.
   const body = useMemo<RfqBody | null>(() => {
@@ -561,27 +602,42 @@ function InboxRow({
                   problems = body ? checkQuote(rfq, body, q, t, nowSec()) : ["request body not in this tab"];
                 } catch {}
                 const won = item.acceptedQuoteId?.toLowerCase() === q.quoteId.toLowerCase();
+                const gone = isReplaced(q.quoteId);
+                const countered = !!myCounters[q.quoteId.toLowerCase()];
+                if (gone) problems = ["replaced by a revision"];
                 return (
-                  <tr key={q.quoteId} className="border-t border-line">
+                  <tr key={q.quoteId} className={"border-t border-line" + (gone ? " opacity-50" : "")}>
                     <td className="py-2 text-fg-2">{short(q.sender)}</td>
                     <td className="py-2 text-fg">{total || <span className="redacted">000000</span>}</td>
                     <td className="py-2 text-fg-2">{per}</td>
-                    <td className={"py-2 " + (problems.length ? "text-warn" : "text-fg-2")}>
+                    <td className={"py-2 " + (gone ? "text-fg-3" : problems.length ? "text-warn" : "text-fg-2")}>
                       {problems.length ? problems.join(", ") : "ok"}
                     </td>
                     <td className="py-2 text-right">
                       {won ? (
                         <span className="text-celadon">accepted</span>
+                      ) : gone ? (
+                        <span className="text-fg-3">replaced</span>
                       ) : (
-                        open &&
-                        problems.length === 0 && (
-                          <button
-                            className="rounded border border-line-strong px-2.5 py-1 text-fg hover:border-fg-2"
-                            disabled={busy}
-                            onClick={() => onAccept(q.quoteId as Hex, q.quoteCommitment as Hex)}
-                          >
-                            Accept
-                          </button>
+                        open && (
+                          <span className="inline-flex gap-2">
+                            {problems.length === 0 && (
+                              <button
+                                className="rounded border border-line-strong px-2.5 py-1 text-fg hover:border-fg-2"
+                                disabled={busy}
+                                onClick={() => onAccept(q.quoteId as Hex, q.quoteCommitment as Hex)}
+                              >
+                                Accept
+                              </button>
+                            )}
+                            <button
+                              className="rounded border border-line px-2.5 py-1 text-fg-2 hover:text-fg"
+                              disabled={busy}
+                              onClick={() => setCounterFor(counterFor === q.quoteId ? null : (q.quoteId as Hex))}
+                            >
+                              {countered ? "Counter again" : "Counter"}
+                            </button>
+                          </span>
                         )
                       )}
                     </td>
@@ -590,6 +646,29 @@ function InboxRow({
               })}
             </tbody>
           </table>
+          {open && counterFor && (
+            <form
+              className="mt-3 flex flex-wrap items-end gap-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const v = counterPay ? parseUnits(counterPay, settlement.decimals) : BigInt(0);
+                if (v > BigInt(0)) {
+                  onCounter(counterFor, v);
+                  setCounterFor(null);
+                  setCounterPay("");
+                }
+              }}
+            >
+              <label className="block">
+                <span className="label">Counter {short(counterFor)} · total ({settlement.symbol})</span>
+                <input className={"mt-1.5 h-9 w-40 rounded-md border border-line bg-ink-950 px-3 font-mono text-sm text-fg focus:border-line-strong focus:outline-none"} inputMode="decimal" value={counterPay} onChange={(e) => setCounterPay(e.target.value)} />
+              </label>
+              <button className="h-9 rounded-md bg-paper px-4 font-mono text-xs text-ink-950 hover:bg-white" disabled={busy || !counterPay}>
+                Send encrypted counter
+              </button>
+              <p className="w-full font-mono text-[11px] text-fg-3">Sealed to the quoter. The relay sees that you countered, not the price. Not binding.</p>
+            </form>
+          )}
         </div>
       )}
 
@@ -601,14 +680,33 @@ function InboxRow({
 
       {item.role === "invitee" && (
         <div className="mt-3">
-          {item.quotes.map((q) => (
-            <p key={q.quoteId} className="font-mono text-xs text-fg-2">
-              your quote {short(q.quoteCommitment)} sent
-              {item.acceptedQuoteId?.toLowerCase() === q.quoteId.toLowerCase() && (
-                <span className="text-celadon"> · accepted</span>
-              )}
-            </p>
-          ))}
+          {item.quotes.map((q) => {
+            const c = myCounters[q.quoteId.toLowerCase()];
+            const gone = isReplaced(q.quoteId);
+            return (
+              <div key={q.quoteId} className={"font-mono text-xs text-fg-2" + (gone ? " opacity-50" : "")}>
+                <p>
+                  your quote {short(q.quoteCommitment)} {gone ? "replaced" : "sent"}
+                  {item.acceptedQuoteId?.toLowerCase() === q.quoteId.toLowerCase() && <span className="text-celadon"> · accepted</span>}
+                </p>
+                {c?.pay && !gone && (
+                  <p className="mt-1 text-warn">
+                    maker countered at {fmtPay(c.pay)}
+                    {c.note ? ` · "${c.note}"` : ""}
+                    {open && (
+                      <button
+                        className="ml-3 rounded border border-line-strong px-2.5 py-1 text-fg hover:border-fg-2"
+                        disabled={busy}
+                        onClick={() => onRevise(q.quoteId as Hex, BigInt(c.pay))}
+                      >
+                        Revise to {fmtPay(c.pay)}
+                      </button>
+                    )}
+                  </p>
+                )}
+              </div>
+            );
+          })}
           {open && body && (
             <form
               className="mt-2 flex flex-wrap items-end gap-3"
@@ -640,8 +738,9 @@ function InboxRow({
 
       {item.termsHash && (
         <p className="mt-3 font-mono text-xs text-fg-3">
-          terms hash {short(item.termsHash)}. Funding opens once the T1 escrow is deployed on testnet. The terms become
-          public on-chain at funding.
+          terms hash {short(item.termsHash)}. Next: either side opens the BilateralEscrow deal with these exact terms
+          (SDK <code>settlement.prepareFund</code> or MCP <code>blackout_fund_settlement</code>). The terms become public
+          on-chain at funding.
         </p>
       )}
     </li>

@@ -17,6 +17,9 @@ import { POLICY_TYPED, requestDigest } from "@blackout/agent-policy";
 import type { DealView, PreparedTx } from "@blackout/api";
 import {
   acceptRequest,
+  buildCounter,
+  buildRevision,
+  openCounter,
   buildQuote,
   buildRfq,
   cancelRequest,
@@ -174,6 +177,32 @@ export class Blackout {
     accept: async (id: Hex, q: OpenedQuote, idempotencyKey?: string) => {
       const req = await acceptRequest(this.signer(), this.chainId, id, q.quote.quoteId as Hex, hashTerms(q.body.terms));
       return this.request<{ status: string }>("POST", `/quotes/${q.quote.quoteId}/accept`, { body: req, idempotencyKey });
+    },
+    /** Maker side: counter one quote with a total price (settlement-asset base units), sealed to the quoter. */
+    counter: async (q: OpenedQuote, payAmount: bigint, opts: { validFor?: number; note?: string; idempotencyKey?: string } = {}) => {
+      const quoterKey = (await this.keys.get(q.quote.sender as Address)).publicKey as Hex;
+      const item = await this.rfq.get(q.quote.rfqId as Hex);
+      const exp = Math.min(item.rfq.expiresAt, Math.floor(Date.now() / 1000) + (opts.validFor ?? 300));
+      const { request } = await buildCounter(this.signer(), this.chainId, q.quote, quoterKey, payAmount, exp, opts.note);
+      return this.request<{ counterId: Hex; status: string }>("POST", `/quotes/${q.quote.quoteId}/counter`, { body: request, idempotencyKey: opts.idempotencyKey });
+    },
+    /** Quoter side: decrypt counters the maker sent on this RFQ. */
+    getCounters: async (id: Hex) => {
+      const item = await this.rfq.get(id);
+      return item.counters.map((counter) => ({ counter, body: openCounter(this.key(), counter) }));
+    },
+    /** Quoter side: replace `replaces` with a new quote at `payAmount` (e.g. the countered price). */
+    revise: async (id: Hex, replaces: Hex, payAmount: bigint, opts: { settleBy: number; validFor?: number; idempotencyKey?: string; makerSettlesFrom?: Address }) => {
+      const { item, body } = await this.rfq.openInvitation(id);
+      if (!item.makerKey) throw new Error("maker has no coordination key registered");
+      const old = item.quotes.find((q) => q.quoteId.toLowerCase() === replaces.toLowerCase());
+      if (!old) throw new Error("no quote of yours with that id on this RFQ");
+      const t = termsFor(item.rfq, BigInt(body.size), this.signer().address, payAmount, opts.settleBy);
+      const m = opts.makerSettlesFrom;
+      const terms = m ? (item.rfq.side === "BUY" ? { ...t, buyer: m } : { ...t, seller: m }) : t;
+      const req = await buildRevision(this.signer(), this.chainId, item.rfq, item.makerKey as Hex, replaces, terms, Math.floor(Date.now() / 1000) + (opts.validFor ?? 300));
+      const r = await this.request<{ quoteId: Hex; replaces: Hex; status: string }>("POST", `/quotes/${replaces}/revise`, { body: req, idempotencyKey: opts.idempotencyKey });
+      return { ...r, terms };
     },
     cancel: async (id: Hex) => this.request<{ status: string }>("POST", `/rfqs/${id}/cancel`, { body: await cancelRequest(this.signer(), this.chainId, id) }),
     linkSettlement: async (id: Hex, settlementId: Hex) =>

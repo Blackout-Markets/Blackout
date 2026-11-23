@@ -54,7 +54,6 @@ const ACCOUNT_ABI = parseAbi([
 const NOT_IN_V1: Record<string, string> = {
   blackout_get_price: "no price oracle in v1; quotes are the price discovery (get_quotes)",
   blackout_create_private_intent: "public/private intents are not in v1; use blackout_create_rfq",
-  blackout_counter_quote: "counter-quotes are not in v1; ask the quoter for a new quote",
   blackout_create_agreement: "agreements (AgreementEngine) are not exposed to agents in v1",
   blackout_get_agreement: "agreements are not exposed to agents in v1",
   blackout_cancel_agreement: "agreements are not exposed to agents in v1",
@@ -221,8 +220,9 @@ export function createBlackoutMcp(ctx: McpContext): McpServer {
       const item = await ctx.sdk.rfq.get(rfqId as Hex);
       const body = myRfqs.get(rfqId.toLowerCase());
       const quotes = (await ctx.sdk.rfq.getQuotes(rfqId as Hex)).map(({ quote, body: q }) => {
-        const problems = checkQuote(rfqId, q, item.rfq, body);
-        return { quoteId: quote.quoteId, from: quote.sender, payAmount: q.terms.payAmount, deliverAmount: q.terms.deliverAmount, deadline: q.terms.deadline, acceptable: problems.length === 0, problems };
+        const replaced = item.replaced.some((x) => x.toLowerCase() === quote.quoteId.toLowerCase());
+        const problems = [...checkQuote(rfqId, q, item.rfq, body), ...(replaced ? ["replaced by a newer quote from the same sender"] : [])];
+        return { quoteId: quote.quoteId, from: quote.sender, payAmount: q.terms.payAmount, deliverAmount: q.terms.deliverAmount, deadline: q.terms.deadline, replaced, acceptable: problems.length === 0, problems };
       });
       return ok({ rfqId, quotes });
     },
@@ -334,6 +334,55 @@ export function createBlackoutMcp(ctx: McpContext): McpServer {
         const r = await ctx.sdk.rfq.accept(a.rfqId as Hex, q);
         accepted.set(a.rfqId.toLowerCase(), { body: q.body, rfq: body! });
         return ok({ status: r.status, termsHash: hashTerms(q.body.terms), terms: q.body.terms, risk });
+      }),
+  );
+
+  tool(
+    "blackout_counter_quote",
+    "Counter one quote on this agent's RFQ with a total price for the full size. Encrypted to the quoter; the relay never sees the price. Nothing is binding until the quoter revises and the agent accepts.",
+    { rfqId: B32, quoteId: B32, price: Dec.describe("total in the settlement asset for the full size"), validForSeconds: z.number().int().min(30).max(3600).default(300), note: z.string().max(280).optional(), ...writeOpts },
+    (a) =>
+      once(a.idempotencyKey, a.dryRun, async () => {
+        const item = await ctx.sdk.rfq.get(a.rfqId as Hex);
+        if (item.role !== "maker") throw new Denied("NOT_MAKER", "only the RFQ creator can counter");
+        const body = myRfqs.get(a.rfqId.toLowerCase());
+        const q = (await ctx.sdk.rfq.getQuotes(a.rfqId as Hex)).find((x) => x.quote.quoteId.toLowerCase() === a.quoteId.toLowerCase());
+        if (!q) throw new Denied("NOT_FOUND", "no such quote on this RFQ");
+        const pay = parseUnits(a.price, ctx.usd.decimals);
+        if (body?.limitPayAmount && (item.rfq.side === "BUY" ? pay > BigInt(body.limitPayAmount) : pay < BigInt(body.limitPayAmount)))
+          throw new Denied("OUTSIDE_LIMIT", `counter ${a.price} is outside this agent's own limit`);
+        const d = await gate("COUNTER", { market: item.rfq.marketAddress as Address, notional: pay }, a.idempotencyKey ?? `ctr-${now()}`);
+        const risk = `Propose ${toUsd(pay)} (was ${toUsd(BigInt(q.body.terms.payAmount))}) to ${q.quote.sender} for ${q.body.terms.deliverAmount} base units. Not binding.`;
+        if (a.dryRun) return ok({ dryRun: true, wouldDo: "counter_quote", risk, decision: d });
+        const r = await ctx.sdk.rfq.counter(q, pay, { validFor: a.validForSeconds, note: a.note });
+        return ok({ counterId: r.counterId, status: r.status, risk });
+      }),
+  );
+
+  tool(
+    "blackout_get_counters",
+    "Decrypt counter prices the maker sent on quotes from this agent.",
+    { rfqId: B32 },
+    async ({ rfqId }) => {
+      const cs = await ctx.sdk.rfq.getCounters(rfqId as Hex);
+      return ok({ rfqId, counters: cs.map(({ counter, body }) => ({ counterId: counter.counterId, quoteId: counter.quoteId, price: toUsd(BigInt(body.payAmount)), payAmount: body.payAmount, note: body.note, expiresAt: counter.expiresAt })) });
+    },
+    true,
+  );
+
+  tool(
+    "blackout_revise_quote",
+    "Replace one of this agent's quotes with a new total price (e.g. to meet a counter). v1: dryRun only, like submit_quote.",
+    { rfqId: B32, quoteId: B32, price: Dec, ...writeOpts },
+    (a) =>
+      once(a.idempotencyKey, a.dryRun, async () => {
+        const { item } = await ctx.sdk.rfq.openInvitation(a.rfqId as Hex);
+        if (!item.quotes.some((q) => q.quoteId.toLowerCase() === a.quoteId.toLowerCase())) throw new Denied("NOT_FOUND", "no quote of this agent with that id");
+        const pay = parseUnits(a.price, ctx.usd.decimals);
+        const d = await gate("QUOTE", { market: item.rfq.marketAddress as Address, notional: pay }, a.idempotencyKey ?? `rev-${now()}`);
+        const risk = `Replace quote ${a.quoteId} with ${a.price}. The old quote can no longer be accepted.`;
+        if (a.dryRun) return ok({ dryRun: true, wouldDo: "revise_quote", risk, decision: d });
+        throw new Denied("NOT_SUPPORTED", "quoting from an AgentAccount is dry-run only in v1 (see blackout_submit_quote)");
       }),
   );
 

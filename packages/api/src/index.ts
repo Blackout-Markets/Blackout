@@ -99,7 +99,6 @@ const NOT_IN_V1: Record<string, string> = {
   intents: "public intents are not offered in v1; use a private RFQ (POST /rfqs)",
   agreements: "agreements are created on chain via AgreementEngine; v1 exposes settlements and receipts",
   proofs: "proofs are generated client-side (@blackout/circuits); v1 does not accept witnesses",
-  counter: "counter-quotes are not in v1; submit a new quote",
   finalize: "T1 escrow settles atomically when the second party funds; there is no separate finalize",
 };
 
@@ -359,6 +358,28 @@ export function createApi(deps: ApiDeps): (req: Request) => Promise<Response> {
         if ((c.body as { quoteId?: string })?.quoteId?.toLowerCase() !== id!.toLowerCase()) throw bad("quoteId does not match the path");
         const r = await relayCall(() => deps.relay.accept(c.body));
         hub?.emit("quote.accepted", c.chainId, { rfqId: (c.body as { rfqId: string }).rfqId, quoteId: id, status: r.status }, id!);
+        return r;
+      },
+    ],
+    [
+      "POST",
+      "quotes/:id/counter",
+      async (c, [id]) => {
+        const k = (c.body as { counter?: { quoteId?: string; rfqId?: string } })?.counter;
+        if (k?.quoteId?.toLowerCase() !== id!.toLowerCase()) throw bad("counter.quoteId does not match the path");
+        const r = await relayCall(() => deps.relay.counter(c.body));
+        hub?.emit("quote.countered", c.chainId, { rfqId: k.rfqId, quoteId: id, counterId: r.counterId, status: r.status }, r.counterId);
+        return r;
+      },
+    ],
+    [
+      "POST",
+      "quotes/:id/revise",
+      async (c, [id]) => {
+        const b = c.body as { replaces?: string; quote?: { rfqId?: string } };
+        if (b?.replaces?.toLowerCase() !== id!.toLowerCase()) throw bad("replaces does not match the path");
+        const r = await relayCall(() => deps.relay.revise(c.body));
+        hub?.emit("quote.received", c.chainId, { rfqId: b.quote?.rfqId, quoteId: r.quoteId, replaces: r.replaces, status: r.status }, r.quoteId);
         return r;
       },
     ],

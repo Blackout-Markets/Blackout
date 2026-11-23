@@ -3,7 +3,9 @@ import type { Address, Hex } from "viem";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   acceptRequest,
+  buildCounter,
   buildQuote,
+  buildRevision,
   buildRfq,
   cancelRequest,
   checkQuote,
@@ -15,6 +17,7 @@ import {
   linkRequest,
   open,
   openInvitation,
+  openCounter,
   openQuote,
   randomCoordinationKey,
   readRequest,
@@ -230,5 +233,82 @@ describe("relay", () => {
     await relay.registerKey(r);
     expect(relay.getKey(maker.s.address)?.publicKey).toBe(maker.key.publicKey);
     await expect(relay.registerKey({ ...r, owner: outsider.s.address })).rejects.toMatchObject({ status: 401 });
+  });
+});
+
+describe("negotiation", () => {
+  it("counters privately, revises to the counter, and only the revision can be accepted", async () => {
+    const { request, body } = await openOne(LIMIT);
+    const id = request.rfq.id as Hex;
+    const first = await quote(q1, id, 7_200n * 10n ** 6n); // above the hidden limit
+    await quote(q2, id, 7_300n * 10n ** 6n);
+
+    // maker counters q1 at 6,950 USDG; the price is only inside the envelope
+    const { request: creq } = await buildCounter(maker.s, CHAIN, first.req.quote, q1.key.publicKey, 6_950n * 10n ** 6n, t + 200, "meet me here");
+    expect((await relay.counter(creq)).status).toBe("NEGOTIATING");
+    expect(JSON.stringify(relay.store.getRfq(id))).not.toContain("6950000000");
+
+    // q1 sees and opens it; q2 sees nothing
+    const q1view = (await inbox(q1)).find((i) => i.rfq.id === id)!;
+    expect(q1view.counters).toHaveLength(1);
+    const cb = openCounter(q1.key, q1view.counters[0]!);
+    expect(cb.payAmount).toBe((6_950n * 10n ** 6n).toString());
+    expect(cb.note).toBe("meet me here");
+    expect((await inbox(q2)).find((i) => i.rfq.id === id)!.counters).toEqual([]);
+    expect(() => openCounter(q2.key, q1view.counters[0]!)).toThrow();
+
+    // q1 revises to the countered price; the old quote is retired
+    const terms = termsFor(q1view.rfq, BigInt(body.size), q1.s.address, BigInt(cb.payAmount), t + 3600);
+    const rev = await buildRevision(q1.s, CHAIN, q1view.rfq, maker.key.publicKey, first.req.quote.quoteId as Hex, terms, t + 300);
+    const rr = await relay.revise(rev);
+    expect(rr.replaces).toBe(first.req.quote.quoteId);
+
+    const mine = (await inbox(maker)).find((i) => i.rfq.id === id)!;
+    expect(mine.replaced).toEqual([first.req.quote.quoteId]);
+    const live = mine.quotes.filter((q) => !mine.replaced.includes(q.quoteId as Hex));
+    expect(live).toHaveLength(2);
+    const revised = openQuote(maker.key, live.find((q) => q.quoteId === rev.quote.quoteId)!);
+    expect(checkQuote(mine.rfq, body, rev.quote, revised.terms, t)).toEqual([]);
+
+    await expect(relay.accept(await acceptRequest(maker.s, CHAIN, id, first.req.quote.quoteId as Hex, first.req.quote.quoteCommitment as Hex))).rejects.toMatchObject({ status: 409 });
+    await relay.accept(await acceptRequest(maker.s, CHAIN, id, rev.quote.quoteId as Hex, rev.quote.quoteCommitment as Hex));
+    expect((await inbox(q1)).find((i) => i.rfq.id === id)!.acceptedQuoteId).toBe(rev.quote.quoteId);
+  });
+
+  it("rejects counters from non-makers, to the wrong party, and forged or replayed ones", async () => {
+    const { request } = await openOne();
+    const id = request.rfq.id as Hex;
+    const a = await quote(q1, id, 1n);
+    const byQuoter = await buildCounter(q2.s, CHAIN, a.req.quote, q1.key.publicKey, 2n, t + 200);
+    await expect(relay.counter(byQuoter.request)).rejects.toMatchObject({ status: 403 });
+    const ok = await buildCounter(maker.s, CHAIN, a.req.quote, q1.key.publicKey, 2n, t + 200);
+    await expect(relay.counter({ ...ok.request, counter: { ...ok.request.counter, recipient: q2.s.address } })).rejects.toMatchObject({ status: 400 });
+    await expect(relay.counter({ ...ok.request, counter: { ...ok.request.counter, expiresAt: t + 201 } })).rejects.toMatchObject({ status: 401 });
+    await relay.counter(ok.request);
+    await expect(relay.counter(ok.request)).rejects.toMatchObject({ status: 409 });
+    const late = await buildCounter(maker.s, CHAIN, a.req.quote, q1.key.publicKey, 2n, t + 601);
+    await expect(relay.counter(late.request)).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("only the quoter can revise, once per quote, and never after acceptance", async () => {
+    const { request } = await openOne();
+    const id = request.rfq.id as Hex;
+    const item = (await inbox(q1)).find((i) => i.rfq.id === id)!;
+    const a = await quote(q1, id, 5n);
+    const terms = termsFor(item.rfq, SIZE, q1.s.address, 4n, t + 3600);
+    const stolen = await buildRevision(q2.s, CHAIN, item.rfq, maker.key.publicKey, a.req.quote.quoteId as Hex, { ...terms, seller: q2.s.address }, t + 300);
+    await expect(relay.revise(stolen)).rejects.toMatchObject({ status: 403 });
+    const forged = await buildRevision(q1.s, CHAIN, item.rfq, maker.key.publicKey, a.req.quote.quoteId as Hex, terms, t + 300);
+    await expect(relay.revise({ ...forged, replaces: `0x${"ee".repeat(32)}` })).rejects.toMatchObject({ status: 404 });
+    const sigByOther = await buildRevision(q1.s, CHAIN, item.rfq, maker.key.publicKey, a.req.quote.quoteId as Hex, terms, t + 300);
+    const other = await buildRevision(q2.s, CHAIN, item.rfq, maker.key.publicKey, a.req.quote.quoteId as Hex, terms, t + 300);
+    await expect(relay.revise({ ...sigByOther, signature: other.signature })).rejects.toMatchObject({ status: 401 });
+    // a failed revision must not retire the old quote
+    expect((await inbox(maker)).find((i) => i.rfq.id === id)!.replaced).toEqual([]);
+
+    const r1 = await relay.revise(forged);
+    await expect(relay.revise(await buildRevision(q1.s, CHAIN, item.rfq, maker.key.publicKey, a.req.quote.quoteId as Hex, terms, t + 300))).rejects.toMatchObject({ status: 409 });
+    await relay.accept(await acceptRequest(maker.s, CHAIN, id, r1.quoteId as Hex, forged.quote.quoteCommitment as Hex));
+    await expect(relay.revise(await buildRevision(q1.s, CHAIN, item.rfq, maker.key.publicKey, r1.quoteId as Hex, terms, t + 300))).rejects.toMatchObject({ status: 409 });
   });
 });

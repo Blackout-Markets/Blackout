@@ -9,6 +9,8 @@ import { relay } from "@/lib/server/relay";
  *   POST /api/coordination/key      register a coordination public key
  *   POST /api/coordination/rfq      open an RFQ with per-invitee encrypted invitations
  *   POST /api/coordination/quote    submit an encrypted quote
+ *   POST /api/coordination/counter  maker sends an encrypted counter price on one quote
+ *   POST /api/coordination/revise   quoter replaces its quote (e.g. at the countered price)
  *   POST /api/coordination/accept   maker accepts one quote (binds its terms hash)
  *   POST /api/coordination/cancel   maker cancels
  *   POST /api/coordination/link     a party links the on-chain settlement id
@@ -23,6 +25,8 @@ const WRITES = {
   key: (b: unknown) => relay.registerKey(b),
   rfq: (b: unknown) => relay.openRfq(b),
   quote: (b: unknown) => relay.submitQuote(b),
+  counter: (b: unknown) => relay.counter(b),
+  revise: (b: unknown) => relay.revise(b),
   accept: (b: unknown) => relay.accept(b),
   cancel: (b: unknown) => relay.cancel(b),
   link: (b: unknown) => relay.linkSettlement(b),

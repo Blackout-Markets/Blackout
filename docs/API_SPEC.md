@@ -26,7 +26,9 @@ Client: `packages/sdk` (`new Blackout({ baseUrl, chainId, signer, coordinationKe
 | POST | /rfqs | EIP-712 RfqRequest | |
 | GET | /rfqs, /rfqs/:id | signed read | caller's inbox only |
 | POST | /rfqs/:id/quotes | EIP-712 QuoteRequest | `quote.rfqId` must match path |
-| POST | /quotes/:id/accept | EIP-712 AcceptRequest | maker only |
+| POST | /quotes/:id/accept | EIP-712 AcceptRequest | maker only; a replaced quote -> 409 |
+| POST | /quotes/:id/counter | EIP-712 CounterRequest | maker only; price sealed to the quoter; RFQ -> NEGOTIATING; max 5 per quote |
+| POST | /quotes/:id/revise | EIP-712 ReviseRequest | quoter only; `:id` = quote being replaced; new quote goes through the normal quote checks |
 | POST | /rfqs/:id/cancel, /rfqs/:id/settlement | EIP-712 | |
 | GET | /settlements/:id | - | `OPEN / PARTIALLY_FUNDED / CLOSED` from BilateralEscrow |
 | POST | /settlements/:id/fund | body `{from, terms}` | terms must hash to the deal; returns PreparedTx + approval |
@@ -35,8 +37,20 @@ Client: `packages/sdk` (`new Blackout({ baseUrl, chainId, signer, coordinationKe
 | GET | /agents/:agent/policy?account=&token= | - | on-chain session + remaining limits |
 | POST | /agents/:agent/simulate | owner-signed policy + agent-signed request | dry-run of the section 11.2 pipeline, nothing executes |
 
-Not in v1 (501 `NOT_IN_V1`): `intents`, `agreements`, `proofs`, `counter`, `finalize`
+Not in v1 (501 `NOT_IN_V1`): `intents`, `agreements`, `proofs`, `finalize`
 (T1 escrow settles atomically on the second fund).
+
+## Negotiation (counter / revise)
+The maker answers a quote with `Counter {counterId, rfqId, quoteId, recipient, ciphertextHash, expiresAt}`; the
+envelope (`blackout/counter/v1` AAD) carries `{payAmount, note?}` and only the quoter can open it. The quoter answers
+with a new quote plus `Revise {rfqId, replaces, quoteId}`; the relay retires the old quote (listed in `replaced` in the
+inbox) and it can no longer be accepted. A failed revision leaves the old quote live. Inbox items carry `counters`
+(sent by the maker / received by the quoter) and `replaced`. SDK: `rfq.counter`, `rfq.getCounters`, `rfq.revise`.
+MCP: `blackout_counter_quote`, `blackout_get_counters`, `blackout_revise_quote` (dry-run only, like submit_quote).
+
+## Discovery
+`/llms.txt`, `/openapi.json` (OpenAPI 3.1) and `/.well-known/agent-card.json` are generated at request time from the
+same route table as /developers and from `contracts/deployments/*-46630.json`.
 
 ## SDK safety
 `settlement.execute(tx)` refuses unless `confirm: true`; checks wallet == `tx.from` and chain; simulates
@@ -73,7 +87,7 @@ Demo: anvil + DeployT1, then `DEMO_PRIVATE_KEY=0x… pnpm --filter @blackout/mcp
 | GET | /webhooks/:id/deliveries | last 100 deliveries: status, attempts, lastError |
 | POST | /webhooks/:id/test | sends a `webhook.test` event now |
 
-Events: `intent.created, intent.expired, quote.received, quote.countered, quote.accepted, proof.required, proof.verified, settlement.funded, settlement.ready, settlement.finalized, settlement.refunded, policy.denied`. Emitted today: intent.created, quote.received, quote.accepted (REST writes), policy.denied (agents simulate), settlement.funded / finalized / refunded (T1 escrow log watcher). The rest are reserved.
+Events: `intent.created, intent.expired, quote.received, quote.countered, quote.accepted, proof.required, proof.verified, settlement.funded, settlement.ready, settlement.finalized, settlement.refunded, policy.denied`. Emitted today: intent.created, quote.received (also on revise), quote.countered, quote.accepted (REST writes), policy.denied (agents simulate), settlement.funded / finalized / refunded (T1 escrow log watcher). The rest are reserved.
 
 Delivery: `POST` JSON `{ id, type, createdAt, chainId, data }`. `data` carries ids, statuses and tx hashes, never terms, sizes or prices.
 Headers: `blackout-webhook-id` (stable across retries; dedupe on it) and `blackout-signature: t=<unix>,v1=<hex HMAC-SHA256(secret, id + "." + t + "." + body)>`. Verify with `verifyWebhook` from `@blackout/sdk` (5 min tolerance, constant-time compare). Non-2xx or timeout (5 s) retries after 10 s, 1 min, 5 min, 30 min, then `failed`. Production accepts only https on public hosts; redirects are not followed.

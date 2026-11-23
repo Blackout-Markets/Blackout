@@ -6,6 +6,11 @@ import {
   CANCEL_TYPES,
   commitAmount,
   coordinationDomain,
+  counterAad,
+  CounterBody,
+  counterMessage,
+  COUNTER_TYPES,
+  REVISE_TYPES,
   DERIVE_PURPOSE,
   DERIVE_TYPES,
   hashTerms,
@@ -22,6 +27,9 @@ import {
   RfqBody,
   type AcceptRequest,
   type CancelRequest,
+  type CounterRequest,
+  type EncryptedCounter,
+  type ReviseRequest,
   type EscrowTerms,
   type Invitation,
   type KeyRequest,
@@ -176,6 +184,48 @@ export function openQuote(me: CoordinationKeyPair, quote: EncryptedQuote): Quote
 export async function acceptRequest(s: Signer, chainId: number, rfqId: Hex, quoteId: Hex, termsHash: Hex): Promise<AcceptRequest> {
   const signature = await sign(s, chainId, ACCEPT_TYPES, "Accept", { rfqId, quoteId, termsHash });
   return { chainId, rfqId, quoteId, termsHash, signature };
+}
+
+/** Maker side: counter one quote with a total `payAmount` (settlement-asset base units). Sealed to the quoter. */
+export async function buildCounter(
+  s: Signer,
+  chainId: number,
+  quote: EncryptedQuote,
+  quoterPublicKey: Hex,
+  payAmount: bigint,
+  expiresAt: number,
+  note?: string,
+): Promise<{ request: CounterRequest; body: CounterBody }> {
+  const counterId = randomSalt() as Hex;
+  const header = { counterId, rfqId: quote.rfqId as Hex, quoteId: quote.quoteId as Hex, sender: s.address, recipient: quote.sender as Address, expiresAt };
+  const body: CounterBody = { rfqId: quote.rfqId, quoteId: quote.quoteId, counterId, payAmount: payAmount.toString(), ...(note ? { note } : {}) };
+  const env = sealJson(quoterPublicKey, body, counterAad(header));
+  const unsigned: EncryptedCounter = { ...header, ephemeralPublicKey: env.ephemeralPublicKey as Hex, ciphertext: env.ciphertext as Hex, signature: "0x" };
+  const signature = await sign(s, chainId, COUNTER_TYPES, "Counter", counterMessage(unsigned));
+  return { request: { chainId, counter: { ...unsigned, signature } }, body };
+}
+
+/** Quoter side: decrypt a counter addressed to this key and check it belongs to the stated quote. */
+export function openCounter(me: CoordinationKeyPair, c: EncryptedCounter): CounterBody {
+  const body = CounterBody.parse(openJson(me, { ephemeralPublicKey: c.ephemeralPublicKey, ciphertext: c.ciphertext }, counterAad(c)));
+  if (body.counterId.toLowerCase() !== c.counterId.toLowerCase() || body.quoteId.toLowerCase() !== c.quoteId.toLowerCase() || body.rfqId.toLowerCase() !== c.rfqId.toLowerCase())
+    throw new CommitmentMismatch("counter envelope is for another quote");
+  return body;
+}
+
+/** Quoter side: a new quote that replaces `replaces` (e.g. at the countered price). */
+export async function buildRevision(
+  s: Signer,
+  chainId: number,
+  rfq: RFQ,
+  makerPublicKey: Hex,
+  replaces: Hex,
+  terms: EscrowTerms,
+  expiresAt: number,
+): Promise<ReviseRequest> {
+  const { quote } = await buildQuote(s, chainId, rfq, makerPublicKey, terms, expiresAt);
+  const signature = await sign(s, chainId, REVISE_TYPES, "Revise", { rfqId: rfq.id as Hex, replaces, quoteId: quote.quoteId as Hex });
+  return { chainId, replaces, quote, signature };
 }
 
 export async function cancelRequest(s: Signer, chainId: number, rfqId: Hex): Promise<CancelRequest> {

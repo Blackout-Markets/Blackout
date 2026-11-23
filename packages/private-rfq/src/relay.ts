@@ -6,6 +6,12 @@ import {
   CANCEL_TYPES,
   CancelRequest,
   coordinationDomain,
+  COUNTER_TYPES,
+  counterMessage,
+  CounterRequest,
+  REVISE_TYPES,
+  ReviseRequest,
+  type EncryptedCounter,
   KEY_TYPES,
   KeyRequest,
   LINK_TYPES,
@@ -44,6 +50,10 @@ export type RfqRecord = {
   invitations: Invitation[];
   signature: Hex;
   quotes: EncryptedQuote[];
+  /** Maker counters, one envelope per quote they answer. */
+  counters?: EncryptedCounter[];
+  /** quoteIds withdrawn by a revision; they can no longer be accepted. */
+  replaced?: Hex[];
   acceptance?: Acceptance;
   settlementId?: Hex;
   updatedAt: number;
@@ -101,9 +111,13 @@ export const LIMITS = {
   clockSkew: 120,
   readWindow: 300,
   quotesPerSender: 3,
+  /** Revisions per sender per RFQ, and counters per quote. */
+  revisionsPerSender: 10,
+  countersPerQuote: 5,
 } as const;
 
-const OPEN_FOR_QUOTES: RfqStatus[] = ["OPEN", "QUOTING"];
+const OPEN_FOR_QUOTES: RfqStatus[] = ["OPEN", "QUOTING", "NEGOTIATING"];
+const isReplaced = (r: RfqRecord, quoteId: string) => (r.replaced ?? []).some((x) => x.toLowerCase() === quoteId.toLowerCase());
 
 export class CoordinationRelay {
   readonly store: RelayStore;
@@ -200,7 +214,7 @@ export class CoordinationRelay {
       throw new RelayError(400, "quote expiry must be in the future and not after the rfq");
     if (r.quotes.some((q) => q.quoteId.toLowerCase() === quote.quoteId.toLowerCase()))
       throw new RelayError(409, "quote id already used");
-    if (r.quotes.filter((q) => same(q.sender, quote.sender)).length >= LIMITS.quotesPerSender)
+    if (r.quotes.filter((q) => same(q.sender, quote.sender) && !isReplaced(r, q.quoteId)).length >= LIMITS.quotesPerSender)
       throw new RelayError(429, "quote limit reached for this rfq");
     const signer = await recover(domain, QUOTE_TYPES, "Quote", quoteMessage(quote), quote.signature as Hex);
     if (!same(signer, quote.sender)) throw new RelayError(401, "signature is not from sender");
@@ -217,6 +231,7 @@ export class CoordinationRelay {
     const r = this.load(a.rfqId);
     const q = r.quotes.find((x) => x.quoteId.toLowerCase() === a.quoteId.toLowerCase());
     if (!q) throw new RelayError(404, "quote not found");
+    if (isReplaced(r, q.quoteId)) throw new RelayError(409, "quote was replaced by a revision");
     if (q.expiresAt <= this.now()) throw new RelayError(409, "quote expired");
     if (q.quoteCommitment.toLowerCase() !== a.termsHash.toLowerCase()) throw new RelayError(400, "termsHash is not the quote commitment");
     const signer = await recover(domain, ACCEPT_TYPES, "Accept", {
@@ -229,6 +244,59 @@ export class CoordinationRelay {
     r.acceptance = { quoteId: a.quoteId as Hex, termsHash: a.termsHash as Hex, signature: a.signature as Hex, at: this.now() };
     this.store.putRfq(r);
     return { status: r.rfq.status };
+  }
+
+  /** Maker answers one quote with an encrypted counter price. Moves the RFQ to NEGOTIATING. */
+  async counter(input: unknown): Promise<{ counterId: string; status: RfqStatus }> {
+    const { chainId, counter: c } = parse(CounterRequest, input) as { chainId: number; counter: EncryptedCounter };
+    const domain = this.chain(chainId);
+    const r = this.load(c.rfqId);
+    if (r.chainId !== chainId) throw new RelayError(400, "chain mismatch");
+    if (!OPEN_FOR_QUOTES.includes(r.rfq.status)) throw new RelayError(409, `rfq is ${r.rfq.status}`);
+    if (!same(c.sender, r.rfq.maker)) throw new RelayError(403, "only the maker can counter");
+    const q = r.quotes.find((x) => x.quoteId.toLowerCase() === c.quoteId.toLowerCase());
+    if (!q) throw new RelayError(404, "quote not found");
+    if (isReplaced(r, q.quoteId)) throw new RelayError(409, "quote was replaced by a revision");
+    if (!same(c.recipient, q.sender)) throw new RelayError(400, "counter must be addressed to the quoter");
+    if (c.expiresAt <= this.now() || c.expiresAt > r.rfq.expiresAt) throw new RelayError(400, "counter expiry must be in the future and not after the rfq");
+    const counters = r.counters ?? [];
+    if (counters.some((x) => x.counterId.toLowerCase() === c.counterId.toLowerCase())) throw new RelayError(409, "counter id already used");
+    if (counters.filter((x) => x.quoteId.toLowerCase() === c.quoteId.toLowerCase()).length >= LIMITS.countersPerQuote)
+      throw new RelayError(429, "counter limit reached for this quote");
+    const signer = await recover(domain, COUNTER_TYPES, "Counter", counterMessage(c), c.signature);
+    if (!same(signer, r.rfq.maker)) throw new RelayError(401, "signature is not from the maker");
+    r.counters = [...counters, c];
+    if (r.rfq.status !== "NEGOTIATING") this.move(r, "NEGOTIATING");
+    r.updatedAt = this.now();
+    this.store.putRfq(r);
+    return { counterId: c.counterId, status: r.rfq.status };
+  }
+
+  /** Quoter replaces one of its quotes with a new one (e.g. meeting a counter). The old quote can no longer be accepted. */
+  async revise(input: unknown): Promise<{ quoteId: string; replaces: string; status: RfqStatus }> {
+    const v = parse(ReviseRequest, input);
+    const domain = this.chain(v.chainId);
+    const r = this.load(v.quote.rfqId);
+    const old = r.quotes.find((x) => x.quoteId.toLowerCase() === v.replaces.toLowerCase());
+    if (!old) throw new RelayError(404, "quote to replace not found");
+    if (!same(old.sender, v.quote.sender)) throw new RelayError(403, "only the quoter can revise its quote");
+    if (isReplaced(r, old.quoteId)) throw new RelayError(409, "quote was already replaced");
+    if (r.acceptance) throw new RelayError(409, "rfq already has an accepted quote");
+    if (r.quotes.filter((q) => same(q.sender, old.sender)).length >= LIMITS.quotesPerSender + LIMITS.revisionsPerSender)
+      throw new RelayError(429, "revision limit reached for this rfq");
+    const signer = await recover(domain, REVISE_TYPES, "Revise", { rfqId: v.quote.rfqId as Hex, replaces: v.replaces as Hex, quoteId: v.quote.quoteId as Hex }, v.signature as Hex);
+    if (!same(signer, old.sender)) throw new RelayError(401, "revision is not signed by the quoter");
+    // validate and store the new quote with the ordinary rules, then retire the old one
+    r.replaced = [...(r.replaced ?? []), old.quoteId as Hex];
+    this.store.putRfq(r);
+    try {
+      const res = await this.submitQuote({ chainId: v.chainId, quote: v.quote });
+      return { quoteId: res.quoteId, replaces: old.quoteId, status: res.status };
+    } catch (e) {
+      r.replaced = (r.replaced ?? []).filter((x) => x.toLowerCase() !== old.quoteId.toLowerCase());
+      this.store.putRfq(r);
+      throw e;
+    }
   }
 
   async cancel(input: unknown): Promise<{ status: RfqStatus }> {
@@ -295,6 +363,10 @@ export type InboxItem = {
   invitees: Address[];
   invitation?: Invitation;
   quotes: EncryptedQuote[];
+  /** Counters the reader sent (maker) or received (quoter). */
+  counters: EncryptedCounter[];
+  /** quoteIds withdrawn by a revision. */
+  replaced: Hex[];
   acceptedQuoteId?: Hex;
   termsHash?: Hex;
   settlementId?: Hex;
@@ -304,11 +376,14 @@ export type InboxItem = {
 function view(r: RfqRecord, reader: Address): InboxItem {
   const maker = same(r.rfq.maker, reader);
   const base = { rfq: r.rfq, invitees: r.invitations.map((i) => i.recipient) };
+  const counters = r.counters ?? [];
   if (maker) {
     return {
       role: "maker",
       ...base,
       quotes: r.quotes,
+      counters,
+      replaced: r.replaced ?? [],
       acceptedQuoteId: r.acceptance?.quoteId,
       termsHash: r.acceptance?.termsHash,
       settlementId: r.settlementId,
@@ -321,6 +396,8 @@ function view(r: RfqRecord, reader: Address): InboxItem {
     ...base,
     invitation: r.invitations.find((i) => same(i.recipient, reader)),
     quotes: mine,
+    counters: counters.filter((c) => same(c.recipient, reader)),
+    replaced: (r.replaced ?? []).filter((id) => mine.some((q) => q.quoteId.toLowerCase() === id.toLowerCase())),
     acceptedQuoteId: won ? r.acceptance!.quoteId : undefined,
     termsHash: won ? r.acceptance!.termsHash : undefined,
     settlementId: won ? r.settlementId : undefined,

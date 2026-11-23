@@ -161,6 +161,27 @@ export const LINK_TYPES = {
   ],
 } as const;
 
+/** Maker -> quoter: a counter price on one quote. The price travels only inside the envelope. */
+export const COUNTER_TYPES = {
+  Counter: [
+    { name: "counterId", type: "bytes32" },
+    { name: "rfqId", type: "bytes32" },
+    { name: "quoteId", type: "bytes32" },
+    { name: "recipient", type: "address" },
+    { name: "ciphertextHash", type: "bytes32" },
+    { name: "expiresAt", type: "uint64" },
+  ],
+} as const;
+
+/** Quoter: the new quote `quoteId` replaces its earlier quote `replaces` (both on `rfqId`). */
+export const REVISE_TYPES = {
+  Revise: [
+    { name: "rfqId", type: "bytes32" },
+    { name: "replaces", type: "bytes32" },
+    { name: "quoteId", type: "bytes32" },
+  ],
+} as const;
+
 export const KEY_TYPES = {
   CoordinationKey: [
     { name: "owner", type: "address" },
@@ -216,6 +237,33 @@ export const LinkRequest = z
   .object({ chainId: z.number().int(), rfqId: Hex32, settlementId: Hex32, by: Addr, signature: HexStr })
   .strict();
 export type LinkRequest = z.infer<typeof LinkRequest>;
+
+/** What the quoter decrypts from a counter: the total the maker would accept for the full size. */
+export const CounterBody = z
+  .object({ rfqId: z.string(), quoteId: z.string(), counterId: z.string(), payAmount: z.string().regex(/^\d+$/), note: z.string().max(280).optional() })
+  .strict();
+export type CounterBody = z.infer<typeof CounterBody>;
+
+export const EncryptedCounter = z
+  .object({
+    counterId: Hex32,
+    rfqId: Hex32,
+    quoteId: Hex32,
+    sender: Addr,
+    recipient: Addr,
+    ephemeralPublicKey: Hex32,
+    ciphertext: HexStr.max(2 + 2 * 2048),
+    expiresAt: z.number().int(),
+    signature: HexStr,
+  })
+  .strict();
+export type EncryptedCounter = { counterId: Hex; rfqId: Hex; quoteId: Hex; sender: Address; recipient: Address; ephemeralPublicKey: Hex; ciphertext: Hex; expiresAt: number; signature: Hex };
+
+export const CounterRequest = z.object({ chainId: z.number().int(), counter: EncryptedCounter }).strict();
+export type CounterRequest = z.infer<typeof CounterRequest>;
+
+export const ReviseRequest = z.object({ chainId: z.number().int(), replaces: Hex32, quote: EncryptedQuote, signature: HexStr }).strict();
+export type ReviseRequest = z.infer<typeof ReviseRequest>;
 
 export const KeyRequest = z
   .object({
@@ -306,6 +354,27 @@ export function quoteMessage(q: EncryptedQuote) {
     quoteCommitment: q.quoteCommitment as Bytes32,
     ciphertextHash: keccak256(q.ciphertext as Hex),
     expiresAt: BigInt(q.expiresAt),
+  };
+}
+
+/** AAD for a counter envelope: binds it to the quote, both parties and the expiry. */
+export function counterAad(c: Pick<EncryptedCounter, "counterId" | "rfqId" | "quoteId" | "sender" | "recipient" | "expiresAt">): Uint8Array {
+  return toBytes(
+    encodeAbiParameters(
+      [{ type: "string" }, { type: "bytes32" }, { type: "bytes32" }, { type: "bytes32" }, { type: "address" }, { type: "address" }, { type: "uint64" }],
+      ["blackout/counter/v1", c.counterId, c.rfqId, c.quoteId, c.sender, c.recipient, BigInt(c.expiresAt)],
+    ),
+  );
+}
+
+export function counterMessage(c: EncryptedCounter) {
+  return {
+    counterId: c.counterId,
+    rfqId: c.rfqId,
+    quoteId: c.quoteId,
+    recipient: c.recipient,
+    ciphertextHash: keccak256(c.ciphertext),
+    expiresAt: BigInt(c.expiresAt),
   };
 }
 

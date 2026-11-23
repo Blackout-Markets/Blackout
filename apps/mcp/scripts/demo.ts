@@ -69,7 +69,7 @@ const policy = AgentPolicy.parse({
   validUntil: now + 3600,
   allowedMarkets: [nvda],
   allowedContracts: [dep.BilateralEscrow],
-  allowedActions: ["CREATE_RFQ", "ACCEPT", "FUND", "REFUND"],
+  allowedActions: ["CREATE_RFQ", "COUNTER", "ACCEPT", "FUND", "REFUND"],
   maxPerTradeUsd: "1000",
   maxDailyUsd: "1500",
   maxOpenIntents: 2,
@@ -93,6 +93,7 @@ await write(W, account, AcctArt.abi, "grantSession", [g.agent, g.validAfter, g.v
 // ── REST v1 in process (relay serves 31337 here) ──
 const handler = createApi({
   relay: new CoordinationRelay({ chainIds: [31337] }),
+  rateLimit: { anonymous: 1000 }, // one in-process demo client makes many calls per minute
   defaultChainId: 31337,
   chainIds: [31337],
   markets: () => [],
@@ -172,11 +173,21 @@ const settleTo = inv.body.note?.replace("settle-to:", "") as Address;
 await S.rfq.quote(rfqId, 850n * 10n ** 6n, { settleBy, makerSettlesFrom: settleTo });
 await G.rfq.quote(rfqId, 990n * 10n ** 6n, { settleBy, makerSettlesFrom: settleTo });
 
+// negotiation: the agent counters the over-limit quote privately, the counterparty revises down to it
+const q0 = await call("blackout_get_quotes", { rfqId });
+const high = q0.quotes.find((x: any) => !x.acceptable);
+const ctr = await call("blackout_counter_quote", { rfqId, quoteId: high.quoteId, price: "880", note: "meet 880" });
+must(ctr.status === "NEGOTIATING", `counter: ${ctr.message}`);
+const [seen] = await G.rfq.getCounters(rfqId);
+console.log(`counter -> ${ctr.status}; quoter decrypts ${Number(seen!.body.payAmount) / 1e6} USDG ("${seen!.body.note}")`);
+const rev = await G.rfq.revise(rfqId, high.quoteId as Hex, BigInt(seen!.body.payAmount), { settleBy, makerSettlesFrom: settleTo });
+console.log(`revised ${high.quoteId.slice(0, 10)}… -> ${rev.quoteId.slice(0, 10)}…`);
+
 const q = await call("blackout_get_quotes", { rfqId });
 for (const x of q.quotes) console.log(`  quote ${Number(x.payAmount) / 1e6} USDG from ${x.from.slice(0, 8)}… acceptable=${x.acceptable} ${x.problems.join("; ")}`);
 const bad = q.quotes.find((x: any) => !x.acceptable);
-const good = q.quotes.find((x: any) => x.acceptable);
-must(bad && good, "one good one bad");
+const good = q.quotes.filter((x: any) => x.acceptable).sort((x: any, y: any) => Number(BigInt(x.payAmount) - BigInt(y.payAmount)))[0];
+must(bad?.replaced && good && good.payAmount === "850000000", "replaced quote refused, best live quote chosen");
 const rej = await call("blackout_accept_quote", { rfqId, quoteId: bad.quoteId });
 console.log(`accept over-limit quote: ${rej.error}`);
 must(rej.error === "QUOTE_REJECTED", "bad quote refused");
@@ -209,7 +220,7 @@ const pol2 = await call("blackout_get_agent_policy");
 console.log(`remaining today ${pol2.onchain.remainingDailyUsd} USDG (spent ${pol2.spentTodayUsd})`);
 const rc = await call("blackout_get_receipt", { settlementId });
 console.log(`receipt: ${rc.receipt.settlementId === settlementId ? "ok" : "MISMATCH"}`);
-const nv1 = await call("blackout_counter_quote");
-console.log(`counter_quote: ${nv1.error} — ${nv1.message}`);
+const nv1 = await call("blackout_finalize_settlement");
+console.log(`finalize_settlement: ${nv1.error} — ${nv1.message}`);
 console.log("mcp demo ok");
 await mcp.close();
