@@ -107,7 +107,14 @@ export function VaultApp({ chainId }: { chainId: ChainId }) {
       await fn();
     } catch (e) {
       const msg = e instanceof Error ? (e as { shortMessage?: string }).shortMessage ?? e.message.split("\n")[0]! : String(e);
-      setError(/rejected|denied/i.test(msg) ? "Request rejected in the wallet." : msg);
+      const full = e instanceof Error ? e.message : String(e);
+      setError(
+        /rejected|denied/i.test(msg)
+          ? "Request rejected in the wallet."
+          : /insufficient funds/i.test(full)
+            ? `This wallet (${owner ? short(owner) : "connected"}) has no ETH for gas on Robinhood Chain Testnet. The connected wallet pays the gas even for withdrawals. Top it up at faucet.testnet.chain.robinhood.com, then try again; your shielded balance is unchanged.`
+            : msg,
+      );
     } finally {
       setBusy("");
     }
