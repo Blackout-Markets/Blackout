@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
+import { robinhoodTestnet } from "@blackout/chains";
 import { ProveBench } from "@/components/shielded/prove-bench";
+import { VaultApp } from "@/components/shielded/vault-app";
 
 export const metadata: Metadata = { title: "Shielded Vault" };
+export const dynamic = "force-dynamic";
 
 const OPS = [
   ["Deposit", "Public ERC-20 in, private note out", "Amount and asset are public, the owner is not"],
@@ -19,6 +22,10 @@ export default function Page() {
         the notes exist, belong to the sender, are unspent and add up. The chain records commitments and nullifiers, not
         balances.
       </p>
+
+      <section className="mt-10">
+        <VaultApp chainId={robinhoodTestnet.id} />
+      </section>
 
       <div className="mt-10 rounded-[14px] border border-line">
         <div className="hidden grid-cols-[140px_1fr_1fr] gap-6 border-b border-line bg-ink-925 px-5 py-3 font-mono text-[11px] uppercase tracking-wider text-fg-3 sm:grid">

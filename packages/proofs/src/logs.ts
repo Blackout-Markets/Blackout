@@ -31,7 +31,7 @@ export class LogRangeError extends Error {
   }
 }
 
-const RANGE_HINT = /block range|range (is )?too (large|wide)|limit(ed)? to|up to a \d+ block|exceed|too many (results|logs)|query returned more than/i;
+const RANGE_HINT = /block range|range (is )?too (large|wide)|limit(ed)? to|up to a \d+ block|exceed|too many (results|logs)|query returned more than|query spans \d+ blocks/i;
 
 export function isRangeError(e: unknown): boolean {
   const msg = e instanceof Error ? `${e.message} ${(e as { details?: string }).details ?? ""}` : String(e);

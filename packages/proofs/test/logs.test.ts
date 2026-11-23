@@ -65,6 +65,7 @@ describe("scanLogs", () => {
       scanLogs<L>({ client: client(10n), fromBlock: 1n, fetch: async () => Promise.reject(new Error("connection reset")) }),
     ).rejects.toThrow("connection reset");
     expect(isRangeError(new Error("query returned more than 10000 results"))).toBe(true);
+    expect(isRangeError(new Error("query spans 200001 blocks (1 to 200001), but only 100000 are allowed"))).toBe(true);
     expect(isRangeError(new Error("execution reverted"))).toBe(false);
   });
 
