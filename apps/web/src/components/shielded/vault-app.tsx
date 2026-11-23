@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { formatUnits, parseAbi, parseUnits, type Address, type Hex } from "viem";
+import { formatUnits, getAddress, isAddress, parseAbi, parseUnits, type Address, type Hex } from "viem";
 import { useAccount, useSignTypedData, useSwitchChain, useWriteContract } from "wagmi";
 type ChainId = (typeof import("@/lib/wagmi").wagmiConfig)["chains"][number]["id"];
 import type { BuiltTx, VaultRequest, VaultResponse } from "./vault.worker";
@@ -43,7 +43,8 @@ export function VaultApp({ chainId }: { chainId: ChainId }) {
   const [op, setOp] = useState<Op>("deposit");
   const [token, setToken] = useState<Address | "">("");
   const [amount, setAmount] = useState("0.1");
-  const [to, setTo] = useState("");
+  const [toShielded, setToShielded] = useState("");
+  const [toPublic, setToPublic] = useState("");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [done, setDone] = useState<Done | null>(null);
@@ -159,12 +160,24 @@ export function VaultApp({ chainId }: { chainId: ChainId }) {
       } else if (value > (balances[asset.address.toLowerCase()] ?? 0n)) {
         throw new Error(`shielded balance is ${formatUnits(balances[asset.address.toLowerCase()] ?? 0n, asset.decimals)} ${asset.symbol}`);
       }
-      const recipientShielded = op === "transfer" ? ((to.trim() || shieldedAddr) as Hex) : undefined;
-      if (op === "transfer" && !/^0x[0-9a-fA-F]{128}$/.test(recipientShielded ?? "")) throw new Error("recipient must be a 64-byte shielded address (0x + 128 hex)");
+      const SHIELDED = /^0x[0-9a-fA-F]{128}$/;
+      let recipientShielded: Hex | undefined;
+      let recipientPublic: Address | undefined;
+      if (op === "transfer") {
+        const v = toShielded.trim() || shieldedAddr || "";
+        if (isAddress(v)) throw new Error("That is a public wallet address. A private transfer needs the recipient's shielded address (0x + 128 hex): they open /vault, click Unlock, then copy 'Your shielded address'.");
+        if (!SHIELDED.test(v)) throw new Error("Recipient must be a shielded address (0x + 128 hex characters).");
+        recipientShielded = v as Hex;
+      } else if (op === "withdraw") {
+        const v = toPublic.trim() || owner;
+        if (SHIELDED.test(v)) throw new Error("That is a shielded address. Withdraw sends tokens to a public wallet address (0x + 40 hex), e.g. your MetaMask address. Leave it empty to withdraw to this wallet.");
+        if (!isAddress(v)) throw new Error("Recipient must be a public wallet address (0x + 40 hex characters).");
+        recipientPublic = getAddress(v);
+      }
       setBusy("Syncing notes");
       const st = await sync();
       const res = await call(
-        { type: "build", op, token: asset.address, amount: value, to: recipientShielded, recipient: op === "withdraw" ? ((to.trim() || owner) as Address) : undefined, chainId, vault: st.vault },
+        { type: "build", op, token: asset.address, amount: value, to: recipientShielded, recipient: recipientPublic, chainId, vault: st.vault },
         setBusy,
       );
       if (res.type !== "built") throw new Error("prover returned nothing");
@@ -232,7 +245,7 @@ export function VaultApp({ chainId }: { chainId: ChainId }) {
           {OPS.map((o) => (
             <button
               key={o.id}
-              onClick={() => setOp(o.id)}
+              onClick={() => { setOp(o.id); setError(""); }}
               className={`rounded-md border px-3 py-1.5 font-mono text-xs ${op === o.id ? "border-celadon text-celadon" : "border-line text-fg-2 hover:text-fg"}`}
             >
               {o.label}
@@ -252,8 +265,12 @@ export function VaultApp({ chainId }: { chainId: ChainId }) {
           </label>
           {op !== "deposit" && (
             <label className="text-sm text-fg-2 sm:col-span-2">
-              {op === "transfer" ? "Recipient shielded address (empty = yourself)" : "Public recipient (empty = this wallet)"}
-              <input className={field} placeholder={op === "transfer" ? "0x… 64-byte shielded address" : "0x…"} value={to} onChange={(e) => setTo(e.target.value.trim())} />
+              {op === "transfer" ? "Recipient shielded address, 0x + 128 hex (empty = yourself)" : "Public wallet address, 0x + 40 hex (empty = this wallet)"}
+              {op === "transfer" ? (
+                <input key="to-shielded" className={field} placeholder="0x… shielded address (recipient: /vault → Unlock → copy)" value={toShielded} onChange={(e) => setToShielded(e.target.value.trim())} />
+              ) : (
+                <input key="to-public" className={field} placeholder={owner ?? "0x… wallet address"} value={toPublic} onChange={(e) => setToPublic(e.target.value.trim())} />
+              )}
             </label>
           )}
         </div>
