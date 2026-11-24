@@ -85,8 +85,8 @@ pays gas and never receives funds. CLI: `RPC_URL=… pnpm --filter @blackout/api
 
 Hosted keeper: the web server runs the same keeper in-process when `KEEPER_PRIVATE_KEY` is set (off otherwise).
 Env: `KEEPER_CHAIN_ID` (default 46630), `KEEPER_INTERVAL` seconds (default 30, min 10), `KEEPER_FROM_BLOCK` (default the
-deployment's `deployBlock`); mainnet 4663 also needs `KEEPER_ALLOW_MAINNET=1`. Each action is simulated before it is
-sent. `GET /api/keeper` -> `{enabled, chainId, address, intervalSec, ticks, lastTick, lastError, recent[{id, kind,
+deployment's `deployBlock`), `KEEPER_MIN_BALANCE` ETH (default 0.0002; below it `balance.low` is true and a warning is logged once); mainnet 4663 also needs `KEEPER_ALLOW_MAINNET=1`. Each action is simulated before it is
+sent. `GET /api/keeper` -> `{enabled, chainId, address, intervalSec, ticks, lastTick, balance{wei, eth, low, minWei}, lastError, recent[{id, kind,
 amount, to, hash, status}], disabledReason}`; it never returns the key, and RPC URLs in errors are masked.
 
 ## Discovery

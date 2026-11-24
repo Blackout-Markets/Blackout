@@ -1,7 +1,7 @@
 import { readJson, clientFor, logRangeFor } from "@/lib/server/receipts";
 import { AgreementKeeper, keeperTick, type KeeperSent } from "@blackout/api";
 import { chainById } from "@blackout/chains";
-import { createWalletClient, custom, type Address, type Hex } from "viem";
+import { createWalletClient, custom, formatEther, parseEther, type Address, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 
 /**
@@ -17,6 +17,8 @@ type State = {
   intervalSec: number;
   startedAt?: number;
   lastTick?: { head: string; at: number; tracked: number; waiting: number; unrecoverable: number; ms: number };
+  /** gas balance of the keeper wallet, wei as a string; low = below KEEPER_MIN_BALANCE (default 0.0002 ETH) */
+  balance?: { wei: string; eth: string; low: boolean; minWei: string };
   lastError?: { at: number; message: string };
   ticks: number;
   recent: KeeperSent[];
@@ -49,6 +51,13 @@ export async function startKeeper(): Promise<void> {
   const wallet = createWalletClient({ account, chain, transport: custom({ request: (a) => client.request(a as never) }) }); // same RPC fallback as reads
   const keeper = new AgreementKeeper(client, { engine: dep.AgreementEngine as Address, factory: dep.SettlementFactory as Address }, BigInt(Number(process.env.KEEPER_FROM_BLOCK ?? dep.deployBlock ?? 0)), { maxRange: logRangeFor(chainId) ?? 50_000n });
   Object.assign(st, { enabled: true, address: account.address, startedAt: Math.floor(Date.now() / 1000) });
+  const minWei = (() => {
+    try {
+      return parseEther(process.env.KEEPER_MIN_BALANCE ?? "0.0002");
+    } catch {
+      return parseEther("0.0002");
+    }
+  })();
   let running = false;
   const round = async () => {
     if (running) return;
@@ -58,6 +67,10 @@ export async function startKeeper(): Promise<void> {
       const r = await keeperTick(keeper, client, wallet as never);
       st.ticks++;
       st.lastTick = { head: r.head.toString(), at: r.at, tracked: r.tracked, waiting: r.waiting, unrecoverable: r.unrecoverable, ms: Date.now() - t0 };
+      const wei = await client.getBalance({ address: account.address });
+      const low = wei < minWei;
+      if (low && !st.balance?.low) console.warn(`[keeper] ${account.address} gas balance ${formatEther(wei)} ETH is below ${formatEther(minWei)} ETH: top it up`);
+      st.balance = { wei: wei.toString(), eth: formatEther(wei), low, minWei: minWei.toString() };
       st.recent = [...r.sent.filter((x) => x.status !== "skipped" || x.reason !== "plan only"), ...st.recent].slice(0, 50);
     } catch (e) {
       st.lastError = { at: Math.floor(Date.now() / 1000), message: (e as Error).message.split("\n")[0]!.replace(/https?:\/\/\S+/g, "<rpc>") };
