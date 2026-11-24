@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createApi, type AgreementStruct } from "../src";
+import { AgreementKeeper, createApi, type AgreementStruct } from "../src";
 import { CoordinationRelay } from "@blackout/private-rfq";
 import { AGREEMENT_ENGINE_ABI } from "@blackout/proofs";
 import { type Abi, type Address, type Hex, createPublicClient, createWalletClient, http, parseAbi } from "viem";
@@ -156,4 +156,30 @@ const pa = await pub.readContract({ address: usdg, abi: Tok.abi, functionName: "
 const st = await api<{ closed: boolean; registryStatus: string }>("POST", `/agreements/${ae.id}/status`, { agreement: ae.agreement }).catch(() => undefined);
 console.log(`arbiter_escrow: tampered terms -> TERMS_MISMATCH, early refund -> NOT_EXPIRED, after deadline payer +${Number(pa - pb) / 1e6} USDG ${st?.registryStatus ?? ""}`);
 must(pa - pb === 100_000_000n, "refunded");
+// keeper: a fresh keeper indexes everything from chain data alone and acts on what is due
+const ms = created.get("milestone")!; // notBefore passed, attestor not yet confirmed
+await attest(a1, ms.id);
+const dvp = created.get("delivery_vs_payment")!; // never confirmed; deadline passed above -> refund due
+const keeper = new AgreementKeeper(pub as never, { engine: dep.AgreementEngine, factory: dep.SettlementFactory }, BigInt(dep.deployBlock ?? 0));
+await keeper.sync();
+const plan = await keeper.plan(clock);
+const kinds = Object.fromEntries(plan.actions.map((x) => [x.id, x.kind]));
+console.log(`keeper: tracked ${plan.tracked}, actionable ${plan.actions.length} (${plan.actions.map((x) => x.kind).join(", ")}), unrecoverable ${plan.unrecoverable.length}`);
+must(plan.unrecoverable.length === 0, "every agreement recoverable from chain data");
+must(kinds[dvp.id] === "refund", "keeper plans the expired refund");
+must(plan.actions.every((x) => !created.get("panel") || x.id !== created.get("panel")!.id), "closed agreements are not acted on");
+const kAcct = fresh();
+await wait(await W.sendTransaction({ to: kAcct.address, value: 10n ** 17n }));
+const before2 = (await pub.readContract({ address: usdg, abi: Tok.abi, functionName: "balanceOf", args: [payer.address] })) as bigint;
+for (const x of plan.actions) {
+  const r = await wait(await wallet(kAcct).sendTransaction({ to: x.to, data: x.data }));
+  must(r.status === "success", `keeper ${x.kind} reverted`);
+  keeper.settled(x.id);
+}
+const after2 = (await pub.readContract({ address: usdg, abi: Tok.abi, functionName: "balanceOf", args: [payer.address] })) as bigint;
+const kBal = (await pub.readContract({ address: usdg, abi: Tok.abi, functionName: "balanceOf", args: [kAcct.address] })) as bigint;
+console.log(`keeper sent ${plan.actions.length} txs: payer got back +${Number(after2 - before2) / 1e6} USDG, keeper received ${kBal} (gas only)`);
+must(kBal === 0n, "keeper never receives funds");
+const again = await keeper.plan(clock);
+must(again.actions.length === 0, "nothing left to do");
 console.log("agreements e2e ok");

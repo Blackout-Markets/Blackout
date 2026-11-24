@@ -36,6 +36,7 @@ import { AgreementError, agreementStatus, prepareAgreement, prepareAttest, prepa
 export * from "./monitor";
 export * from "./webhooks";
 export * from "./agreements";
+export * from "./keeper";
 export const API_VERSION = "v1";
 
 export type ReceiptLookup = { ok: true; receipt: BlackoutReceipt } | { ok: false; status: number; error: string };

@@ -66,6 +66,15 @@ MCP: `blackout_agreement_templates`, `blackout_create_agreement` (funds move onl
 policy must allow the asset as a market and AgreementEngine as a contract, and the session must grant
 `create`/`refund` selectors), `blackout_get_agreement`, `blackout_refund_agreement`.
 
+## Agreement keeper
+`AgreementKeeper` (packages/api/src/keeper.ts) indexes agreements from `SettlementCreated` logs plus the create
+transaction input (direct `create` or `AgentAccount.executeAsSession(..., engine, 0, create(...))`), keeps only ids the
+engine has a record for and whose recovered struct hashes to it, and plans `finalize` (all conditions hold, before the
+deadline) or `refund` (after it). Both calls are permissionless and pay only the named payee / payer; the keeper key
+pays gas and never receives funds. CLI: `RPC_URL=… pnpm --filter @blackout/api keeper` (plan only) or with
+`KEEPER_PRIVATE_KEY=… … keeper --send --loop 30`. Agreements created through other wrappers are reported as
+`unrecoverable` and must be finalized by a party.
+
 ## Discovery
 `/llms.txt`, `/openapi.json` (OpenAPI 3.1) and `/.well-known/agent-card.json` are generated at request time from the
 same route table as /developers and from `contracts/deployments/*-46630.json`.
