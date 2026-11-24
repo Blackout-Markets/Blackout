@@ -96,6 +96,7 @@ export const apiV1 = createApi({
       attestation: a("AttestationCondition"),
       composite: a("CompositeCondition"),
       objection: a("ObjectionCondition"),
+      priceTrigger: a("PriceTriggerCondition"),
     };
   },
   client: clientFor,

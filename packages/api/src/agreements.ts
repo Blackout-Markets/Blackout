@@ -17,6 +17,7 @@ export type AgreementContracts = {
   attestation?: Address;
   composite?: Address;
   objection?: Address;
+  priceTrigger?: Address;
 };
 
 /** Human condition tree. The top-level list is AND (engine semantics); nest with all / any / threshold. */
@@ -26,6 +27,7 @@ export type ConditionSpec =
   | { type: "attest"; by: Address }
   | { type: "deal_settled"; settlementId: Hex }
   | { type: "unless"; by: Address; notBefore: number }
+  | { type: "price"; feed: Address; direction: "above" | "below"; threshold: string; maxAge: number; notBefore: number }
   | { type: "all" | "any"; of: ConditionSpec[] }
   | { type: "threshold"; k: number; of: ConditionSpec[] };
 
@@ -140,6 +142,27 @@ export const TEMPLATES: Template[] = [
     ],
     build: (p) => [{ type: "unless", by: addr(p.objector, "objector"), notBefore: unix(p.windowEnds, "windowEnds") }],
   },
+  {
+    id: "price_trigger",
+    needs: ["priceTrigger"],
+    title: "Price trigger",
+    about: "Release once a named Chainlink-style feed reports a price at or beyond a threshold after creation. Not reached by the deadline: refund.",
+    params: [
+      { name: "feed", type: "address", about: "price feed (AggregatorV3: latestRoundData / getRoundData)" },
+      { name: "direction", type: "uint", about: "0 = rises to (>=), 1 = falls to (<=)" },
+      { name: "threshold", type: "uint", about: "price in the feed's decimals" },
+      { name: "maxAge", type: "uint", about: "max round age in seconds (default 3600)" },
+    ],
+    build: (p) => {
+      const d = Number(p.direction ?? 0);
+      if (d !== 0 && d !== 1) throw new AgreementError("direction must be 0 (rises to) or 1 (falls to)");
+      const t = String(p.threshold ?? "");
+      if (!/^[1-9][0-9]{0,40}$/.test(t)) throw new AgreementError("threshold must be a positive integer in the feed's decimals");
+      const maxAge = Number(p.maxAge ?? 3600);
+      if (!Number.isInteger(maxAge) || maxAge < 60 || maxAge > 7 * 86400) throw new AgreementError("maxAge must be 60..604800 seconds");
+      return [{ type: "price", feed: addr(p.feed, "feed"), direction: d === 0 ? "above" : "below", threshold: t, maxAge, notBefore: unix(p.createdAt, "createdAt") }];
+    },
+  },
 ];
 
 /** Templates usable with these deployed contracts. */
@@ -167,6 +190,14 @@ export function compileCondition(s: ConditionSpec, c: AgreementContracts, depth 
       return { module: need(c, "settlement", "SettlementCondition"), params: encodeAbiParameters([{ type: "bytes32" }], [s.settlementId]) };
     case "unless":
       return { module: need(c, "objection", "ObjectionCondition"), params: encodeAbiParameters([{ type: "address" }, { type: "uint64" }], [s.by, BigInt(s.notBefore)]) };
+    case "price":
+      return {
+        module: need(c, "priceTrigger", "PriceTriggerCondition"),
+        params: encodeAbiParameters(
+          [{ type: "address" }, { type: "uint8" }, { type: "int256" }, { type: "uint32" }, { type: "uint64" }],
+          [s.feed, s.direction === "above" ? 0 : 1, BigInt(s.threshold), s.maxAge, BigInt(s.notBefore)],
+        ),
+      };
     default: {
       if (depth > 4) throw new AgreementError("conditions nest at most 4 levels");
       if (!s.of.length || s.of.length > 8) throw new AgreementError("a group needs 1 to 8 conditions");
@@ -217,6 +248,8 @@ export function modulesOf(specs: ConditionSpec[], c: AgreementContracts): Addres
 export const FACTORY_READ_ABI = parseAbi(["function isCondition(address) view returns (bool)", "function isAsset(address) view returns (bool)"]);
 export const ATTEST_ABI = parseAbi(["function attest(bytes32 agreementId)", "function attested(bytes32,address) view returns (bool)"]);
 export const OBJECT_ABI = parseAbi(["function object(bytes32 agreementId)"]);
+export const TRIGGER_ABI = parseAbi(["function trigger(bytes32 agreementId, bytes params, uint80 roundId)"]);
+export const FEED_ABI = parseAbi(["function latestRoundData() view returns (uint80, int256, uint256, uint256, uint80)"]);
 export const REGISTRY_READ_ABI = parseAbi(["function statusOf(bytes32) view returns (uint8)"]);
 const ICONDITION_ABI = parseAbi(["function isMet(bytes32 agreementId, bytes params) view returns (bool)"]);
 /** Mirrors `enum Status` in contracts/src/interfaces/ISettlementRegistry.sol, in order. */
@@ -248,6 +281,8 @@ export function describe(s: ConditionSpec): string {
       return `settlement ${s.settlementId} has settled`;
     case "unless":
       return `after ${new Date(s.notBefore * 1000).toISOString()} unless ${s.by} objects first`;
+    case "price":
+      return `${s.feed} reports a price ${s.direction === "above" ? ">=" : "<="} ${s.threshold} (round at most ${s.maxAge}s old, after ${new Date(s.notBefore * 1000).toISOString()})`;
     case "all":
       return `all of (${s.of.map(describe).join("; ")})`;
     case "any":
@@ -271,7 +306,7 @@ export async function prepareAgreement(input: AgreementInput, c: AgreementContra
   if (input.template) {
     template = TEMPLATES.find((t) => t.id === input.template);
     if (!template) throw new AgreementError(`unknown template ${input.template}; GET /agreements/templates`);
-    specs = template.build({ ...(input.params ?? {}), payer });
+    specs = template.build({ ...(input.params ?? {}), payer, createdAt: now });
   } else if (Array.isArray(input.conditions) && input.conditions.length) specs = input.conditions;
   else throw new AgreementError("give a template or a conditions list");
   if (specs.length > 16) throw new AgreementError("at most 16 top-level conditions");
@@ -356,6 +391,18 @@ export function prepareObject(c: AgreementContracts, chainId: number, id: Hex, f
     data: encodeFunctionData({ abi: OBJECT_ABI, functionName: "object", args: [id] }),
     value: "0",
     summary: `Object to agreement ${id} as ${from}. Blocks release only where an optimistic condition names this wallet and its window is still open.`,
+  };
+}
+
+/** Latch a price trigger with a feed round that crossed (keeps the release if the price moves back). */
+export function prepareTrigger(c: AgreementContracts, chainId: number, id: Hex, params: Hex, roundId: bigint, from: Address): Prepared {
+  return {
+    chainId,
+    from,
+    to: need(c, "priceTrigger", "PriceTriggerCondition"),
+    data: encodeFunctionData({ abi: TRIGGER_ABI, functionName: "trigger", args: [id, params, roundId] }),
+    value: "0",
+    summary: `Record feed round ${roundId} as the price trigger for agreement ${id}. Reverts unless that round crossed the threshold, was fresh and came after creation. Anyone may send it.`,
   };
 }
 

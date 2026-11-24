@@ -58,10 +58,13 @@ MCP: `blackout_counter_quote`, `blackout_get_counters`, `blackout_revise_quote` 
 | POST | /agreements/:id/status | body `{agreement}` -> per-condition `met`, registry status, `canFinalize`, `canRefund`; wrong struct -> 409 `TERMS_MISMATCH` |
 | POST | /agreements/:id/attest | body `{from}` -> unsigned `AttestationCondition.attest(id)` |
 | POST | /agreements/:id/object | body `{from}` -> unsigned `ObjectionCondition.object(id)` |
+| POST | /agreements/:id/trigger | body `{from, params, roundId?}` (params = the price condition's encoded params; roundId defaults to the feed's latest) -> unsigned `PriceTriggerCondition.trigger(id, params, roundId)`, which latches a fresh post-creation crossing |
 | POST | /agreements/:id/finalize, /refund | body `{agreement, from}`; refused with 409 `CONDITIONS_UNMET` / `PAST_DEADLINE` / `NOT_EXPIRED` / `CLOSED` instead of a reverting tx |
 
 Condition specs: `time_after {at}`, `before {at}`, `attest {by}`, `deal_settled {settlementId}`,
-`unless {by, notBefore}` (ObjectionCondition: met from `notBefore` unless `by` objected before it), and groups
+`unless {by, notBefore}` (ObjectionCondition: met from `notBefore` unless `by` objected before it),
+`price {feed, direction: above|below, threshold, maxAge, notBefore}` (PriceTriggerCondition: met while the feed's latest
+round is a crossing at most `maxAge` old reported after `notBefore`, or once such a round was latched via `trigger`), and groups
 `all|any {of}` / `threshold {k, of}` (CompositeCondition, max 8 per group, 4 levels). `termsHash` equals
 `AgreementEngine.hashAgreement` (vector locked in packages/api/test/agreements.test.ts; every template is checked
 against the deployed engine by `pnpm --filter @blackout/api e2e:agreements`). The id of a created agreement is

@@ -113,6 +113,7 @@ const handler = createApi({
     attestation: dep.AttestationCondition,
     composite: dep.CompositeCondition,
     objection: dep.ObjectionCondition,
+    priceTrigger: dep.PriceTriggerCondition,
   }),
   client: () => pub as never,
   receipt: async (_c, id) => {

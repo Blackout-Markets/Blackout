@@ -32,7 +32,7 @@ import {
 } from "viem";
 
 import { WebhookError, type WebhookHub } from "./webhooks";
-import { AgreementError, agreementStatus, availableTemplates, prepareAgreement, prepareAttest, prepareCall, prepareObject, TEMPLATES, type AgreementContracts, type AgreementStruct } from "./agreements";
+import { AgreementError, agreementStatus, availableTemplates, prepareAgreement, prepareAttest, prepareCall, prepareObject, prepareTrigger, FEED_ABI, TEMPLATES, type AgreementContracts, type AgreementStruct } from "./agreements";
 
 export * from "./monitor";
 export * from "./webhooks";
@@ -588,6 +588,27 @@ export function createApi(deps: ApiDeps): (req: Request) => Promise<Response> {
       "POST",
       "agreements/:id/object",
       async (c, [id]) => agreementCall(async () => prepareObject(await engineFor(c.chainId), c.chainId, idOf(id!), fromOf(c.body))),
+    ],
+    [
+      "POST",
+      "agreements/:id/trigger",
+      async (c, [id]) => {
+        const b = (c.body ?? {}) as { params?: unknown; roundId?: unknown };
+        if (typeof b.params !== "string" || !/^0x([0-9a-fA-F]{2}){160}$/.test(b.params)) throw new ApiError(400, "BAD_REQUEST", "params must be the price condition's abi-encoded params (160 bytes)");
+        const params = b.params as Hex;
+        let roundId: bigint;
+        if (b.roundId !== undefined) {
+          if (!/^\d+$/.test(String(b.roundId))) throw new ApiError(400, "BAD_REQUEST", "roundId must be an integer");
+          roundId = BigInt(String(b.roundId));
+        } else {
+          const client = deps.client(c.chainId);
+          if (!client) throw new ApiError(404, "NOT_DEPLOYED", `no RPC for chain ${c.chainId}`);
+          const feed = `0x${params.slice(26, 66)}` as Address;
+          const [r] = (await client.readContract({ address: feed, abi: FEED_ABI, functionName: "latestRoundData" })) as readonly [bigint, ...unknown[]];
+          roundId = r;
+        }
+        return agreementCall(async () => prepareTrigger(await engineFor(c.chainId), c.chainId, idOf(id!), params, roundId, fromOf(c.body)));
+      },
     ],
     ...(["finalize", "refund"] as const).map(
       (kind) =>

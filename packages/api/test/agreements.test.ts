@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { AgreementError, availableTemplates, compileCondition, hashAgreement, prepareAgreement, TEMPLATES, type AgreementContracts } from "../src/agreements";
 
 const A = (n: number) => getAddress(`0x${n.toString(16).padStart(40, "0")}`);
-const C: AgreementContracts = { engine: A(1), factory: A(2), time: A(3), deadline: A(4), settlement: A(5), attestation: A(6), composite: A(7), objection: A(8) };
+const C: AgreementContracts = { engine: A(1), factory: A(2), time: A(3), deadline: A(4), settlement: A(5), attestation: A(6), composite: A(7), objection: A(8), priceTrigger: A(0x10) };
 const NOW = 1_800_000_000;
 const SALT = `0x${"11".repeat(32)}` as Hex;
 const base = { payer: A(0xa), payee: A(0xb), asset: A(0xc), amount: "1000", deadline: NOW + 3600 };
@@ -19,6 +19,7 @@ describe("agreement templates", () => {
       after_deal: { settlementId: `0x${"ab".repeat(32)}` },
       time_lock: { unlockAt: NOW + 60 },
       optimistic: { objector: A(0xa), windowEnds: NOW + 600 },
+      price_trigger: { feed: A(0xf), direction: 1, threshold: "30000000000", maxAge: 600 },
     };
     for (const t of TEMPLATES) {
       const r = await prepareAgreement({ ...base, template: t.id, params: params[t.id] }, C, 46630, NOW, undefined, SALT);
@@ -55,6 +56,18 @@ describe("agreement templates", () => {
     const { objection: _o, ...old } = C;
     expect(availableTemplates(old).map((t) => t.id)).not.toContain("optimistic");
     expect(availableTemplates(C)).toHaveLength(TEMPLATES.length);
+  });
+
+  it("price_trigger encodes (feed, direction, threshold, maxAge, createdAt) and validates its params", async () => {
+    const r = await prepareAgreement({ ...base, template: "price_trigger", params: { feed: A(0xf), direction: 1, threshold: "30000000000" } }, C, 46630, NOW, undefined, SALT);
+    expect(r.agreement.conditions[0]!.module).toBe(C.priceTrigger);
+    const v = decodeAbiParameters([{ type: "address" }, { type: "uint8" }, { type: "int256" }, { type: "uint32" }, { type: "uint64" }], r.agreement.conditions[0]!.params);
+    expect(v).toEqual([A(0xf), 1, 30000000000n, 3600, BigInt(NOW)]);
+    expect(r.steps[1]!.summary).toContain("<= 30000000000");
+    for (const params of [{ feed: A(0xf), direction: 2, threshold: "1" }, { feed: A(0xf), threshold: "0" }, { feed: A(0xf), threshold: "1", maxAge: 10 }, { feed: "x", threshold: "1" }])
+      await expect(prepareAgreement({ ...base, template: "price_trigger", params }, C, 46630, NOW, undefined, SALT)).rejects.toBeInstanceOf(AgreementError);
+    const { priceTrigger: _p, ...old } = C;
+    expect(availableTemplates(old).map((t) => t.id)).not.toContain("price_trigger");
   });
 
   it("rejects bad inputs with AgreementError", async () => {

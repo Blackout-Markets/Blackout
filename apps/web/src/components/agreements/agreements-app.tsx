@@ -119,7 +119,7 @@ export function AgreementsApp({ chainId, assets }: { chainId: ChainId; assets: A
       for (const p of tpl.params) {
         const v = (values[p.name] ?? "").trim();
         if (!v) throw new Error(`${p.name} is required`);
-        params[p.name] = p.type === "address[]" ? v.split(/[\s,]+/).filter(Boolean) : p.type === "uint" ? Number(v) : p.type === "unix" ? Math.floor(new Date(v).getTime() / 1000) || Number(v) : v;
+        params[p.name] = p.type === "address[]" ? v.split(/[\s,]+/).filter(Boolean) : p.type === "uint" ? (/^\d{16,}$/.test(v.trim()) ? v.trim() : Number(v)) : p.type === "unix" ? Math.floor(new Date(v).getTime() / 1000) || Number(v) : v;
       }
       const value = parseUnits(amount || "0", meta.decimals);
       const deadline = Math.floor(Date.now() / 1000) + Math.round(Number(hours) * 3600);

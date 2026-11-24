@@ -12,6 +12,7 @@ import {
     SettlementCondition,
     TimeCondition
 } from "../src/conditions/Conditions.sol";
+import {PriceTriggerCondition} from "../src/conditions/PriceTriggerCondition.sol";
 import {Accounts} from "./lib/Accounts.sol";
 import {Script, console2} from "forge-std/Script.sol";
 
@@ -71,23 +72,25 @@ contract DeployT1 is Script {
 
     /// @dev Split out of run() to stay under the stack limit (no via-ir). Must run inside the broadcast.
     function _conditions(SettlementFactory factory, string memory k) internal {
-        address[6] memory c = [
+        address[7] memory c = [
             address(new TimeCondition()),
             address(new SettlementCondition(factory.registry())),
             address(new AttestationCondition()),
             address(new DeadlineCondition()),
             address(new CompositeCondition(factory)),
-            address(new ObjectionCondition())
+            address(new ObjectionCondition()),
+            address(new PriceTriggerCondition())
         ];
-        string[6] memory names = [
+        string[7] memory names = [
             "TimeCondition",
             "SettlementCondition",
             "AttestationCondition",
             "DeadlineCondition",
             "CompositeCondition",
-            "ObjectionCondition"
+            "ObjectionCondition",
+            "PriceTriggerCondition"
         ];
-        for (uint256 i; i < 6; ++i) {
+        for (uint256 i; i < 7; ++i) {
             factory.setCondition(c[i], true);
             vm.serializeAddress(k, names[i], c[i]);
         }

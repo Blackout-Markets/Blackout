@@ -41,6 +41,10 @@ const fresh = () => privateKeyToAccount(generatePrivateKey());
 const [payer, payee, a1, a2, a3] = [fresh(), fresh(), fresh(), fresh(), fresh()];
 for (const a of [payer, payee, a1, a2, a3]) await wait(await W.sendTransaction({ to: a.address, value: 10n ** 18n }));
 await wait(await W.writeContract({ address: usdg, abi: Tok.abi, functionName: "mint", args: [payer.address, 10_000n * 10n ** 6n] }));
+const Feed = art("MockPriceFeed.sol", "MockPriceFeed");
+const feed = (await wait(await W.deployContract({ ...Feed, args: [8] }))).contractAddress!;
+const pushPrice = async (p: bigint) => wait(await W.writeContract({ address: feed, abi: Feed.abi, functionName: "push", args: [p] }));
+await pushPrice(400n * 10n ** 8n);
 
 let clock = Number((await pub.getBlock()).timestamp);
 const handler = createApi({
@@ -59,6 +63,7 @@ const handler = createApi({
     attestation: dep.AttestationCondition,
     composite: dep.CompositeCondition,
     objection: dep.ObjectionCondition,
+    priceTrigger: dep.PriceTriggerCondition,
   }),
   client: () => pub as never,
   receipt: async () => ({ ok: false, status: 404, error: "n/a" }),
@@ -95,6 +100,7 @@ const PARAMS: Record<string, Record<string, unknown>> = {
   after_deal: { settlementId: `0x${"ab".repeat(32)}` },
   time_lock: { unlockAt: clock + 30 },
   optimistic: { objector: payer.address, windowEnds: clock + 30 },
+  price_trigger: { feed, direction: 0, threshold: String(450n * 10n ** 8n), maxAge: 3600 },
 };
 const optimisticB = { objector: payer.address, windowEnds: clock + 30 };
 for (const t of templates) {
@@ -154,6 +160,21 @@ await send(payee, await api<Step>("POST", `/agreements/${opt.id}/finalize`, { ag
 const blocked = await api<{ conditionsMet: boolean }>("POST", `/agreements/${obId}/status`, { agreement: ob.agreement });
 must(!blocked.conditionsMet, "objected agreement must stay unmet after the window");
 console.log("optimistic: unobjected released after the window; payer objection inside the window keeps the other locked");
+
+// price_trigger: unmet at 400, a 460 round is latched via /trigger, release survives the price falling back
+const pt = created.get("price_trigger")!;
+must(!(await api<{ conditionsMet: boolean }>("POST", `/agreements/${pt.id}/status`, { agreement: pt.agreement })).conditionsMet, "price below threshold");
+const below = await fails(api("POST", `/agreements/${pt.id}/finalize`, { agreement: pt.agreement, from: payee.address }));
+must(below.code === "CONDITIONS_UNMET", `price finalize early: ${below.code}`);
+await pushPrice(460n * 10n ** 8n);
+await send(a2, await api<Step>("POST", `/agreements/${pt.id}/trigger`, { from: a2.address, params: pt.agreement.conditions[0]!.params }));
+await pushPrice(420n * 10n ** 8n);
+must((await api<{ conditionsMet: boolean }>("POST", `/agreements/${pt.id}/status`, { agreement: pt.agreement })).conditionsMet, "latched trigger holds after the price falls back");
+const ptb = (await pub.readContract({ address: usdg, abi: Tok.abi, functionName: "balanceOf", args: [payee.address] })) as bigint;
+await send(a3, await api<Step>("POST", `/agreements/${pt.id}/finalize`, { agreement: pt.agreement, from: a3.address }));
+const pta = (await pub.readContract({ address: usdg, abi: Tok.abi, functionName: "balanceOf", args: [payee.address] })) as bigint;
+must(pta - ptb === 100_000_000n, "price trigger paid");
+console.log("price_trigger: unmet at 400, refused CONDITIONS_UNMET; 460 round latched by a third party, price back to 420, still released");
 
 // tampered terms are refused
 const ae = created.get("arbiter_escrow")!;
