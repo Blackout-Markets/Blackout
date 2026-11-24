@@ -70,7 +70,7 @@ export const ROUTE_GROUPS: { title: string; blurb: string; routes: Route[] }[] =
     title: "Agreements",
     blurb: "Programmable escrow on AgreementEngine. Templates compile to the exact on-chain struct; you sign and send the calls.",
     routes: [
-      { method: "GET", path: "/agreements/templates", auth: "none", what: "Templates: arbiter_escrow, delivery_vs_payment, milestone, panel, payer_or_arbiter, after_deal, time_lock." },
+      { method: "GET", path: "/agreements/templates", auth: "none", what: "Templates (arbiter_escrow, delivery_vs_payment, milestone, panel, payer_or_arbiter, after_deal, time_lock, optimistic) with `available` for this chain." },
       {
         method: "POST",
         path: "/agreements",
@@ -80,6 +80,7 @@ export const ROUTE_GROUPS: { title: string; blurb: string; routes: Route[] }[] =
       },
       { method: "POST", path: "/agreements/:id/status", auth: "unsigned", what: "Per-condition result, registry status, canFinalize / canRefund. Body: { agreement }." },
       { method: "POST", path: "/agreements/:id/attest", auth: "unsigned", what: "Unsigned attest call for { from }. Counts only where a condition names that wallet." },
+      { method: "POST", path: "/agreements/:id/object", auth: "unsigned", what: "Unsigned objection for { from } (optimistic agreements)." },
       { method: "POST", path: "/agreements/:id/finalize", auth: "unsigned", what: "Unsigned release to the payee.", notes: "409 CONDITIONS_UNMET or PAST_DEADLINE when it would revert." },
       { method: "POST", path: "/agreements/:id/refund", auth: "unsigned", what: "Unsigned refund to the payer.", notes: "Only after the deadline (NOT_EXPIRED before)." },
     ],

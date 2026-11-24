@@ -16,6 +16,7 @@ export type AgreementContracts = {
   settlement?: Address;
   attestation?: Address;
   composite?: Address;
+  objection?: Address;
 };
 
 /** Human condition tree. The top-level list is AND (engine semantics); nest with all / any / threshold. */
@@ -24,13 +25,22 @@ export type ConditionSpec =
   | { type: "before"; at: number }
   | { type: "attest"; by: Address }
   | { type: "deal_settled"; settlementId: Hex }
+  | { type: "unless"; by: Address; notBefore: number }
   | { type: "all" | "any"; of: ConditionSpec[] }
   | { type: "threshold"; k: number; of: ConditionSpec[] };
 
 export type AgreementStruct = { payer: Address; payee: Address; asset: Address; amount: string; deadline: number; salt: Hex; conditions: { module: Address; params: Hex }[] };
 
 export type TemplateParam = { name: string; type: "address" | "address[]" | "uint" | "unix" | "bytes32"; about: string };
-export type Template = { id: string; title: string; about: string; params: TemplateParam[]; build: (p: Record<string, unknown>) => ConditionSpec[] };
+export type Template = {
+  id: string;
+  title: string;
+  about: string;
+  params: TemplateParam[];
+  /** Condition modules the template compiles to; it is offered only where all are deployed. */
+  needs: (keyof AgreementContracts)[];
+  build: (p: Record<string, unknown>) => ConditionSpec[];
+};
 
 const addr = (v: unknown, name: string): Address => {
   if (typeof v !== "string" || !isAddress(v)) throw new AgreementError(`${name} must be an address`);
@@ -47,6 +57,7 @@ export class AgreementError extends Error {}
 export const TEMPLATES: Template[] = [
   {
     id: "arbiter_escrow",
+    needs: ["attestation"],
     title: "Arbiter escrow",
     about: "Pay the payee when a named arbiter confirms. Refund to the payer after the deadline if the arbiter never does.",
     params: [{ name: "arbiter", type: "address", about: "wallet that confirms" }],
@@ -54,6 +65,7 @@ export const TEMPLATES: Template[] = [
   },
   {
     id: "delivery_vs_payment",
+    needs: ["attestation"],
     title: "Delivery vs payment",
     about: "The payer locks payment; it is released when the payer confirms delivery. Unconfirmed by the deadline: refund.",
     params: [],
@@ -61,6 +73,7 @@ export const TEMPLATES: Template[] = [
   },
   {
     id: "milestone",
+    needs: ["time", "attestation"],
     title: "Milestone",
     about: "Release after a date AND once an attestor confirms the milestone.",
     params: [
@@ -74,6 +87,7 @@ export const TEMPLATES: Template[] = [
   },
   {
     id: "panel",
+    needs: ["composite", "attestation"],
     title: "Arbiter panel (k of n)",
     about: "Release once k of n arbiters confirm. Up to 8 arbiters.",
     params: [
@@ -90,6 +104,7 @@ export const TEMPLATES: Template[] = [
   },
   {
     id: "payer_or_arbiter",
+    needs: ["composite", "attestation"],
     title: "Payer or arbiter releases",
     about: "Either the payer or a named arbiter can release. Useful when the payer may be unavailable.",
     params: [{ name: "arbiter", type: "address", about: "fallback releaser" }],
@@ -97,6 +112,7 @@ export const TEMPLATES: Template[] = [
   },
   {
     id: "after_deal",
+    needs: ["settlement"],
     title: "After another deal settles",
     about: "Release once another BLACKOUT settlement (escrow trade or agreement) has settled. Chains deals.",
     params: [{ name: "settlementId", type: "bytes32", about: "upstream settlement id" }],
@@ -107,12 +123,27 @@ export const TEMPLATES: Template[] = [
   },
   {
     id: "time_lock",
+    needs: ["time"],
     title: "Time lock",
     about: "Release to the payee at a date, no confirmation needed (a cliff). Anyone can trigger it.",
     params: [{ name: "unlockAt", type: "unix", about: "release time" }],
     build: (p) => [{ type: "time_after", at: unix(p.unlockAt, "unlockAt") }],
   },
+  {
+    id: "optimistic",
+    needs: ["objection"],
+    title: "Optimistic (unless objected)",
+    about: "Release after a challenge window unless a named objector objects inside it. An objection sends the funds back to the payer at the deadline.",
+    params: [
+      { name: "objector", type: "address", about: "who may object (often the payer)" },
+      { name: "windowEnds", type: "unix", about: "end of the challenge window" },
+    ],
+    build: (p) => [{ type: "unless", by: addr(p.objector, "objector"), notBefore: unix(p.windowEnds, "windowEnds") }],
+  },
 ];
+
+/** Templates usable with these deployed contracts. */
+export const availableTemplates = (c: AgreementContracts) => TEMPLATES.filter((t) => t.needs.every((k) => !!c[k]));
 
 const NODE = [{ type: "uint8" }, { type: "uint8" }, { type: "tuple[]", components: [{ name: "module", type: "address" }, { name: "params", type: "bytes" }] }] as const;
 const OP = { all: 0, any: 1, threshold: 2 } as const;
@@ -134,6 +165,8 @@ export function compileCondition(s: ConditionSpec, c: AgreementContracts, depth 
       return { module: need(c, "attestation", "AttestationCondition"), params: encodeAbiParameters([{ type: "address" }], [s.by]) };
     case "deal_settled":
       return { module: need(c, "settlement", "SettlementCondition"), params: encodeAbiParameters([{ type: "bytes32" }], [s.settlementId]) };
+    case "unless":
+      return { module: need(c, "objection", "ObjectionCondition"), params: encodeAbiParameters([{ type: "address" }, { type: "uint64" }], [s.by, BigInt(s.notBefore)]) };
     default: {
       if (depth > 4) throw new AgreementError("conditions nest at most 4 levels");
       if (!s.of.length || s.of.length > 8) throw new AgreementError("a group needs 1 to 8 conditions");
@@ -183,6 +216,7 @@ export function modulesOf(specs: ConditionSpec[], c: AgreementContracts): Addres
 
 export const FACTORY_READ_ABI = parseAbi(["function isCondition(address) view returns (bool)", "function isAsset(address) view returns (bool)"]);
 export const ATTEST_ABI = parseAbi(["function attest(bytes32 agreementId)", "function attested(bytes32,address) view returns (bool)"]);
+export const OBJECT_ABI = parseAbi(["function object(bytes32 agreementId)"]);
 export const REGISTRY_READ_ABI = parseAbi(["function statusOf(bytes32) view returns (uint8)"]);
 const ICONDITION_ABI = parseAbi(["function isMet(bytes32 agreementId, bytes params) view returns (bool)"]);
 /** Mirrors `enum Status` in contracts/src/interfaces/ISettlementRegistry.sol, in order. */
@@ -212,6 +246,8 @@ export function describe(s: ConditionSpec): string {
       return `${s.by} confirms`;
     case "deal_settled":
       return `settlement ${s.settlementId} has settled`;
+    case "unless":
+      return `after ${new Date(s.notBefore * 1000).toISOString()} unless ${s.by} objects first`;
     case "all":
       return `all of (${s.of.map(describe).join("; ")})`;
     case "any":
@@ -309,6 +345,17 @@ export function prepareCall(c: AgreementContracts, chainId: number, kind: "final
     data: encodeFunctionData({ abi: AGREEMENT_ENGINE_ABI, functionName: kind, args: [id, agreementTuple(a)] } as never),
     value: "0",
     summary: kind === "finalize" ? `Pay ${a.amount} base units to ${a.payee} (all conditions hold). Anyone may send this.` : `Return ${a.amount} base units to ${a.payer} (past the deadline). Anyone may send this.`,
+  };
+}
+
+export function prepareObject(c: AgreementContracts, chainId: number, id: Hex, from: Address): Prepared {
+  return {
+    chainId,
+    from,
+    to: need(c, "objection", "ObjectionCondition"),
+    data: encodeFunctionData({ abi: OBJECT_ABI, functionName: "object", args: [id] }),
+    value: "0",
+    summary: `Object to agreement ${id} as ${from}. Blocks release only where an optimistic condition names this wallet and its window is still open.`,
   };
 }
 

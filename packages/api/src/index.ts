@@ -31,7 +31,7 @@ import {
 } from "viem";
 
 import { WebhookError, type WebhookHub } from "./webhooks";
-import { AgreementError, agreementStatus, prepareAgreement, prepareAttest, prepareCall, TEMPLATES, type AgreementContracts, type AgreementStruct } from "./agreements";
+import { AgreementError, agreementStatus, availableTemplates, prepareAgreement, prepareAttest, prepareCall, prepareObject, TEMPLATES, type AgreementContracts, type AgreementStruct } from "./agreements";
 
 export * from "./monitor";
 export * from "./webhooks";
@@ -431,7 +431,15 @@ export function createApi(deps: ApiDeps): (req: Request) => Promise<Response> {
     ["GET", "settlements/:id", async (c, [id]) => readDeal(c.chainId, id!)],
     ["POST", "settlements/:id/fund", async (c, [id]) => prepare(c, id!, "fund")],
     ["POST", "settlements/:id/refund", async (c, [id]) => prepare(c, id!, "refund")],
-    ["GET", "agreements/templates", async () => ({ templates: TEMPLATES.map(({ build: _b, ...t }) => t) })],
+    [
+      "GET",
+      "agreements/templates",
+      async (c) => {
+        const ct = await deps.agreements?.(c.chainId);
+        const live = new Set(ct ? availableTemplates(ct).map((t) => t.id) : []);
+        return { templates: TEMPLATES.map(({ build: _b, needs: _n, ...t }) => ({ ...t, available: live.has(t.id) })) };
+      },
+    ],
     [
       "POST",
       "agreements",
@@ -458,6 +466,11 @@ export function createApi(deps: ApiDeps): (req: Request) => Promise<Response> {
       "POST",
       "agreements/:id/attest",
       async (c, [id]) => prepareAttest(await engineFor(c.chainId), c.chainId, idOf(id!), fromOf(c.body)),
+    ],
+    [
+      "POST",
+      "agreements/:id/object",
+      async (c, [id]) => agreementCall(async () => prepareObject(await engineFor(c.chainId), c.chainId, idOf(id!), fromOf(c.body))),
     ],
     ...(["finalize", "refund"] as const).map(
       (kind) =>

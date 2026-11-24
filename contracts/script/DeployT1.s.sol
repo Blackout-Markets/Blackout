@@ -8,6 +8,7 @@ import {CompositeCondition} from "../src/conditions/CompositeCondition.sol";
 import {
     AttestationCondition,
     DeadlineCondition,
+    ObjectionCondition,
     SettlementCondition,
     TimeCondition
 } from "../src/conditions/Conditions.sol";
@@ -70,16 +71,23 @@ contract DeployT1 is Script {
 
     /// @dev Split out of run() to stay under the stack limit (no via-ir). Must run inside the broadcast.
     function _conditions(SettlementFactory factory, string memory k) internal {
-        address[5] memory c = [
+        address[6] memory c = [
             address(new TimeCondition()),
             address(new SettlementCondition(factory.registry())),
             address(new AttestationCondition()),
             address(new DeadlineCondition()),
-            address(new CompositeCondition(factory))
+            address(new CompositeCondition(factory)),
+            address(new ObjectionCondition())
         ];
-        string[5] memory names =
-            ["TimeCondition", "SettlementCondition", "AttestationCondition", "DeadlineCondition", "CompositeCondition"];
-        for (uint256 i; i < 5; ++i) {
+        string[6] memory names = [
+            "TimeCondition",
+            "SettlementCondition",
+            "AttestationCondition",
+            "DeadlineCondition",
+            "CompositeCondition",
+            "ObjectionCondition"
+        ];
+        for (uint256 i; i < 6; ++i) {
             factory.setCondition(c[i], true);
             vm.serializeAddress(k, names[i], c[i]);
         }

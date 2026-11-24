@@ -1,9 +1,9 @@
 import { decodeAbiParameters, getAddress, type Address, type Hex } from "viem";
 import { describe, expect, it } from "vitest";
-import { AgreementError, compileCondition, hashAgreement, prepareAgreement, TEMPLATES, type AgreementContracts } from "../src/agreements";
+import { AgreementError, availableTemplates, compileCondition, hashAgreement, prepareAgreement, TEMPLATES, type AgreementContracts } from "../src/agreements";
 
 const A = (n: number) => getAddress(`0x${n.toString(16).padStart(40, "0")}`);
-const C: AgreementContracts = { engine: A(1), factory: A(2), time: A(3), deadline: A(4), settlement: A(5), attestation: A(6), composite: A(7) };
+const C: AgreementContracts = { engine: A(1), factory: A(2), time: A(3), deadline: A(4), settlement: A(5), attestation: A(6), composite: A(7), objection: A(8) };
 const NOW = 1_800_000_000;
 const SALT = `0x${"11".repeat(32)}` as Hex;
 const base = { payer: A(0xa), payee: A(0xb), asset: A(0xc), amount: "1000", deadline: NOW + 3600 };
@@ -18,6 +18,7 @@ describe("agreement templates", () => {
       payer_or_arbiter: { arbiter: A(0xd) },
       after_deal: { settlementId: `0x${"ab".repeat(32)}` },
       time_lock: { unlockAt: NOW + 60 },
+      optimistic: { objector: A(0xa), windowEnds: NOW + 600 },
     };
     for (const t of TEMPLATES) {
       const r = await prepareAgreement({ ...base, template: t.id, params: params[t.id] }, C, 46630, NOW, undefined, SALT);
@@ -44,6 +45,16 @@ describe("agreement templates", () => {
     const r = await prepareAgreement({ ...base, template: "delivery_vs_payment", params: { payer: A(0x99) } }, C, 46630, NOW, undefined, SALT);
     const [by] = decodeAbiParameters([{ type: "address" }], r.agreement.conditions[0]!.params);
     expect(by).toBe(base.payer);
+  });
+
+  it("optimistic encodes (objector, windowEnds) for ObjectionCondition and is hidden where it is not deployed", async () => {
+    const r = await prepareAgreement({ ...base, template: "optimistic", params: { objector: A(0xa), windowEnds: NOW + 600 } }, C, 46630, NOW, undefined, SALT);
+    expect(r.agreement.conditions[0]!.module).toBe(C.objection);
+    const [by, nb] = decodeAbiParameters([{ type: "address" }, { type: "uint64" }], r.agreement.conditions[0]!.params);
+    expect([by, nb]).toEqual([A(0xa), BigInt(NOW + 600)]);
+    const { objection: _o, ...old } = C;
+    expect(availableTemplates(old).map((t) => t.id)).not.toContain("optimistic");
+    expect(availableTemplates(C)).toHaveLength(TEMPLATES.length);
   });
 
   it("rejects bad inputs with AgreementError", async () => {

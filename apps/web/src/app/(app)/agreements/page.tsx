@@ -34,6 +34,7 @@ const BLOCKS = [
   ["Attest", "A named wallet confirms (delivery, milestone, arbiter)."],
   ["Time", "Release at or after a date; deadlines inside branches."],
   ["Settlement", "Another BLACKOUT deal must settle first (chained deals)."],
+  ["Unless", "Optimistic: pays after a window unless the objector objects (needs the next T1 deploy)."],
   ["All / Any / k-of-n", "Nest the blocks above, up to 4 levels, 8 per group."],
 ] as const;
 
@@ -47,7 +48,7 @@ export default async function Page() {
         Lock tokens in AgreementEngine with conditions. Anyone can release them to the payee once every condition holds,
         and anyone can return them to the payer after the deadline. No admin key can move the funds.
       </p>
-      <div className="mt-8 grid gap-3 sm:grid-cols-4">
+      <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         {BLOCKS.map(([t, d]) => (
           <div key={t} className="rounded-md border border-line p-4">
             <p className="label">{t}</p>
@@ -63,7 +64,7 @@ export default async function Page() {
         )}
       </section>
       <p className="mt-8 break-words font-mono text-xs text-fg-3 [overflow-wrap:anywhere]">
-        API: GET /api/v1/agreements/templates · POST /api/v1/agreements · POST /api/v1/agreements/:id/(status|attest|finalize|refund).
+        API: GET /api/v1/agreements/templates · POST /api/v1/agreements · POST /api/v1/agreements/:id/(status|attest|object|finalize|refund).
         Internally reviewed, not independently audited.
       </p>
     </main>

@@ -112,6 +112,7 @@ const handler = createApi({
     settlement: dep.SettlementCondition,
     attestation: dep.AttestationCondition,
     composite: dep.CompositeCondition,
+    objection: dep.ObjectionCondition,
   }),
   client: () => pub as never,
   receipt: async (_c, id) => {

@@ -51,3 +51,29 @@ contract AttestationCondition is ICondition {
         return attested[agreementId][abi.decode(params, (address))];
     }
 }
+
+/// @notice Optimistic release: met at or after `notBefore` unless the named objector objected first.
+///         params = abi.encode(address objector, uint64 notBefore)
+/// @dev Objections are keyed by (agreementId, objector) and are final; once the window has passed an objection no
+///      longer counts, so a late objector cannot claw back a release that was already allowed. An objected
+///      agreement simply never meets this condition and refunds to the payer after its deadline.
+contract ObjectionCondition is ICondition {
+    mapping(bytes32 => mapping(address => uint64)) public objectedAt;
+
+    event Objected(bytes32 indexed agreementId, address indexed objector);
+
+    error AlreadyObjected();
+
+    function object(bytes32 agreementId) external {
+        if (objectedAt[agreementId][msg.sender] != 0) revert AlreadyObjected();
+        objectedAt[agreementId][msg.sender] = uint64(block.timestamp);
+        emit Objected(agreementId, msg.sender);
+    }
+
+    function isMet(bytes32 agreementId, bytes calldata params) external view returns (bool) {
+        (address objector, uint64 notBefore) = abi.decode(params, (address, uint64));
+        if (block.timestamp < notBefore) return false;
+        uint64 at = objectedAt[agreementId][objector];
+        return at == 0 || at >= notBefore;
+    }
+}

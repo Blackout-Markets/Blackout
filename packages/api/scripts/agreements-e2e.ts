@@ -58,6 +58,7 @@ const handler = createApi({
     settlement: dep.SettlementCondition,
     attestation: dep.AttestationCondition,
     composite: dep.CompositeCondition,
+    objection: dep.ObjectionCondition,
   }),
   client: () => pub as never,
   receipt: async () => ({ ok: false, status: 404, error: "n/a" }),
@@ -81,7 +82,8 @@ const send = async (a: Acct, s: Step) => {
 };
 const created = new Map<string, { id: Hex; agreement: AgreementStruct }>();
 
-const { templates } = await api<{ templates: { id: string }[] }>("GET", "/agreements/templates");
+const { templates } = await api<{ templates: { id: string; available: boolean }[] }>("GET", "/agreements/templates");
+must(templates.every((t) => t.available), "all templates available on anvil");
 console.log(`templates: ${templates.map((t) => t.id).join(", ")}`);
 const base = { payer: payer.address, payee: payee.address, asset: usdg, amount: "100000000" };
 const PARAMS: Record<string, Record<string, unknown>> = {
@@ -92,7 +94,9 @@ const PARAMS: Record<string, Record<string, unknown>> = {
   payer_or_arbiter: { arbiter: a1.address },
   after_deal: { settlementId: `0x${"ab".repeat(32)}` },
   time_lock: { unlockAt: clock + 30 },
+  optimistic: { objector: payer.address, windowEnds: clock + 30 },
 };
+const optimisticB = { objector: payer.address, windowEnds: clock + 30 };
 for (const t of templates) {
   const p = await api<{ agreement: AgreementStruct; termsHash: Hex; steps: Step[] }>("POST", "/agreements", { ...base, template: t.id, params: PARAMS[t.id], deadline: clock + 600 });
   const onchainHash = (await pub.readContract({ address: dep.AgreementEngine, abi: AGREEMENT_ENGINE_ABI, functionName: "hashAgreement", args: [{ ...p.agreement, amount: BigInt(p.agreement.amount), deadline: BigInt(p.agreement.deadline) }] } as never)) as Hex;
@@ -106,6 +110,13 @@ for (const t of templates) {
   console.log(`  ${t.id.padEnd(20)} created ${id.slice(0, 10)}… gas ${r.gasUsed} hash=engine ✓ met=${st.conditionsMet} ${st.registryStatus}`);
   must(st.registryStatus === "Funded" && st.conditionsMet === false, `${t.id} should start Funded and unmet`);
 }
+
+// a second optimistic agreement the payer objects to inside the window
+const ob = await api<{ agreement: AgreementStruct; steps: Step[] }>("POST", "/agreements", { ...base, template: "optimistic", params: optimisticB, deadline: clock + 600 });
+await send(payer, ob.steps[0]!);
+const obr = await send(payer, ob.steps[1]!);
+const obId = obr.logs.find((l) => l.address.toLowerCase() === dep.SettlementFactory.toLowerCase())!.topics[1] as Hex;
+await send(payer, await api<Step>("POST", `/agreements/${obId}/object`, { from: payer.address }));
 
 // panel: 1 of 3 is not enough, 2 of 3 releases
 const panel = created.get("panel")!;
@@ -138,6 +149,11 @@ await pub.request({ method: "evm_mine" as never, params: [] as never });
 clock += 40;
 await send(payee, await api<Step>("POST", `/agreements/${tl.id}/finalize`, { agreement: tl.agreement, from: payee.address }));
 console.log("time_lock: refused before unlock, released after");
+const opt = created.get("optimistic")!;
+await send(payee, await api<Step>("POST", `/agreements/${opt.id}/finalize`, { agreement: opt.agreement, from: payee.address }));
+const blocked = await api<{ conditionsMet: boolean }>("POST", `/agreements/${obId}/status`, { agreement: ob.agreement });
+must(!blocked.conditionsMet, "objected agreement must stay unmet after the window");
+console.log("optimistic: unobjected released after the window; payer objection inside the window keeps the other locked");
 
 // tampered terms are refused
 const ae = created.get("arbiter_escrow")!;

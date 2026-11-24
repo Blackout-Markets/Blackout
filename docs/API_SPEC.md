@@ -51,13 +51,15 @@ MCP: `blackout_counter_quote`, `blackout_get_counters`, `blackout_revise_quote` 
 ## Agreements (AgreementEngine templates)
 | Method | Path | Notes |
 |---|---|---|
-| GET | /agreements/templates | `arbiter_escrow, delivery_vs_payment, milestone, panel, payer_or_arbiter, after_deal, time_lock` with their params |
+| GET | /agreements/templates | `arbiter_escrow, delivery_vs_payment, milestone, panel, payer_or_arbiter, after_deal, time_lock, optimistic` with their params and `available` (all modules deployed on the chain) |
 | POST | /agreements | `{template, params} \| {conditions}` + `payer, payee, asset, amount, deadline` -> `{agreement, termsHash, steps:[approve, create]}`; asset and every module must be allowlisted in the factory |
 | POST | /agreements/:id/status | body `{agreement}` -> per-condition `met`, registry status, `canFinalize`, `canRefund`; wrong struct -> 409 `TERMS_MISMATCH` |
 | POST | /agreements/:id/attest | body `{from}` -> unsigned `AttestationCondition.attest(id)` |
+| POST | /agreements/:id/object | body `{from}` -> unsigned `ObjectionCondition.object(id)` |
 | POST | /agreements/:id/finalize, /refund | body `{agreement, from}`; refused with 409 `CONDITIONS_UNMET` / `PAST_DEADLINE` / `NOT_EXPIRED` / `CLOSED` instead of a reverting tx |
 
-Condition specs: `time_after {at}`, `before {at}`, `attest {by}`, `deal_settled {settlementId}`, and groups
+Condition specs: `time_after {at}`, `before {at}`, `attest {by}`, `deal_settled {settlementId}`,
+`unless {by, notBefore}` (ObjectionCondition: met from `notBefore` unless `by` objected before it), and groups
 `all|any {of}` / `threshold {k, of}` (CompositeCondition, max 8 per group, 4 levels). `termsHash` equals
 `AgreementEngine.hashAgreement` (vector locked in packages/api/test/agreements.test.ts; every template is checked
 against the deployed engine by `pnpm --filter @blackout/api e2e:agreements`). The id of a created agreement is

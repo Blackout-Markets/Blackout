@@ -40,6 +40,12 @@ done
 for c in TimeCondition SettlementCondition AttestationCondition DeadlineCondition CompositeCondition; do
   [ "$(call "$F" 'isCondition(address)(bool)' "$(get "$T1" $c)")" = true ] && ok "factory condition $c" || bad "factory condition $c not allowed"
 done
+# added after the first testnet deploy: required when recorded, optional on older deployments
+for c in ObjectionCondition; do
+  a=$(get "$T1" $c)
+  [ -n "$a" ] || continue
+  [ "$(call "$F" 'isCondition(address)(bool)' "$a")" = true ] && ok "factory condition $c" || bad "factory condition $c not allowed"
+done
 
 check_owner() { # file contractName
   local a want own pend

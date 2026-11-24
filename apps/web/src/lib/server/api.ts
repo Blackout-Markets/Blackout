@@ -95,6 +95,7 @@ export const apiV1 = createApi({
       settlement: a("SettlementCondition"),
       attestation: a("AttestationCondition"),
       composite: a("CompositeCondition"),
+      objection: a("ObjectionCondition"),
     };
   },
   client: clientFor,

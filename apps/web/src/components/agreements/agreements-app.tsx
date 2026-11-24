@@ -6,7 +6,7 @@ import { useAccount, useSwitchChain, useWriteContract, useSendTransaction } from
 
 type ChainId = (typeof import("@/lib/wagmi").wagmiConfig)["chains"][number]["id"];
 type Param = { name: string; type: string; about: string };
-type Template = { id: string; title: string; about: string; params: Param[] };
+type Template = { id: string; title: string; about: string; params: Param[]; available?: boolean };
 type Asset = { address: Address; symbol: string; decimals: number };
 type Step = { to: Address; data: Hex; summary: string };
 type Agreement = { payer: Address; payee: Address; asset: Address; amount: string; deadline: number; salt: Hex; conditions: { module: Address; params: Hex }[] };
@@ -53,7 +53,9 @@ export function AgreementsApp({ chainId, assets }: { chainId: ChainId; assets: A
   const [status, setStatus] = useState<Record<string, Status | string>>({});
 
   useEffect(() => {
-    api<{ templates: Template[] }>(chainId, "GET", "/agreements/templates").then((r) => setTemplates(r.templates)).catch((e: Error) => setError(e.message));
+    api<{ templates: Template[] }>(chainId, "GET", "/agreements/templates")
+      .then((r) => setTemplates(r.templates.filter((t) => t.available !== false)))
+      .catch((e: Error) => setError(e.message));
     setSaved(load()); // eslint-disable-line react-hooks/set-state-in-effect
   }, [chainId]);
 
@@ -137,17 +139,17 @@ export function AgreementsApp({ chainId, assets }: { chainId: ChainId; assets: A
       setDone({ title: `Locked ${amount} ${meta.symbol} · ${tpl.title}`, hash, block: r.blockNumber, gas: r.gasUsed, url: r.url, note: `Agreement ${short(id)}. Released to ${short(payee)} when its conditions hold; refundable to you after the deadline.` });
     });
 
-  const act = (s: Saved, kind: "attest" | "finalize" | "refund") =>
+  const act = (s: Saved, kind: "attest" | "object" | "finalize" | "refund") =>
     run(kind, async () => {
       if (!owner) throw new Error("connect a wallet first");
-      const tx = await api<Step>(chainId, "POST", `/agreements/${s.id}/${kind}`, kind === "attest" ? { from: owner } : { agreement: s.agreement, from: owner });
+      const tx = await api<Step>(chainId, "POST", `/agreements/${s.id}/${kind}`, kind === "attest" || kind === "object" ? { from: owner } : { agreement: s.agreement, from: owner });
       setBusy("Confirm in your wallet");
       const hash = await send(tx);
       setBusy("Waiting for confirmation on-chain");
       const r = await waitTx(hash);
       const sym = assets.find((a) => a.address.toLowerCase() === s.agreement.asset.toLowerCase());
       const amt = sym ? `${formatUnits(BigInt(s.agreement.amount), sym.decimals)} ${sym.symbol}` : `${s.agreement.amount} units`;
-      const title = kind === "attest" ? "Confirmation recorded" : kind === "finalize" ? `Released ${amt} to the payee` : `Refunded ${amt} to the payer`;
+      const title = kind === "attest" ? "Confirmation recorded" : kind === "object" ? "Objection recorded" : kind === "finalize" ? `Released ${amt} to the payee` : `Refunded ${amt} to the payer`;
       setDone({ title, hash, block: r.blockNumber, gas: r.gasUsed, url: r.url, note: tx.summary });
       await refresh(saved);
     });
@@ -237,7 +239,11 @@ export function AgreementsApp({ chainId, assets }: { chainId: ChainId; assets: A
                   )}
                   {ok && !ok.closed && (
                     <div className="mt-3 flex flex-wrap gap-2">
-                      <button className="btn-ghost !px-3 !py-1 text-xs" disabled={!!busy} onClick={() => act(s, "attest")}>Confirm as me</button>
+                      {s.title.startsWith("Optimistic") ? (
+                        <button className="btn-ghost !px-3 !py-1 text-xs" disabled={!!busy} onClick={() => act(s, "object")}>Object</button>
+                      ) : (
+                        <button className="btn-ghost !px-3 !py-1 text-xs" disabled={!!busy} onClick={() => act(s, "attest")}>Confirm as me</button>
+                      )}
                       {ok.canFinalize && <button className="btn-signal !px-3 !py-1 text-xs" disabled={!!busy} onClick={() => act(s, "finalize")}>Release to payee</button>}
                       {ok.canRefund && <button className="btn-ghost !px-3 !py-1 text-xs" disabled={!!busy} onClick={() => act(s, "refund")}>Refund payer</button>}
                     </div>
