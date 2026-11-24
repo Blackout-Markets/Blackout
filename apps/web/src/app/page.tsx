@@ -43,7 +43,7 @@ export default function Home() {
               <div className="flex items-start justify-between gap-6">
                 <p className="label">Fig. 0 &nbsp; Tokens go through readable. They come out sealed.</p>
                 <p className="label hidden text-right sm:block">
-                  Robinhood Chain · testnet 46630
+                  Robinhood Chain · mainnet 4663
                 </p>
               </div>
 
