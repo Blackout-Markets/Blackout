@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { appChain } from "@/lib/chain";
 import { ConnectWallet } from "./connect-wallet";
+import { XLink } from "./x-link";
 import { MobileNav } from "./mobile-nav";
 
 const NAV = [
@@ -51,6 +52,7 @@ export async function SiteHeader() {
               <span aria-hidden className="h-[6px] w-[6px] rounded-full bg-celadon" />
               Mainnet {chain}
             </span>
+            <XLink className="hidden h-9 w-9 justify-center rounded-[6px] border border-line md:inline-flex" />
             <ConnectWallet target={chain} />
             <MobileNav items={NAV} chainId={chain} />
           </div>

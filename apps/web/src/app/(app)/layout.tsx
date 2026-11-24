@@ -1,3 +1,4 @@
+import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 
 export default function AppLayout({ children }: LayoutProps<"/">) {
@@ -5,6 +6,7 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
     <>
       <SiteHeader />
       {children}
+      <SiteFooter />
     </>
   );
 }

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { XLink } from "./x-link";
 
 /** Below lg the header nav collapses into this menu. Closes on route change, outside tap and Escape. */
 export function MobileNav({ items, chainId }: { items: readonly (readonly [string, string])[]; chainId: number }) {
@@ -69,6 +70,7 @@ export function MobileNav({ items, chainId }: { items: readonly (readonly [strin
             <span aria-hidden className="h-[6px] w-[6px] rounded-full bg-celadon" />
             Mainnet {chainId}
           </p>
+          <XLink label className="h-11 px-3 text-[15px]" />
         </nav>
       )}
     </div>
