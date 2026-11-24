@@ -607,7 +607,18 @@ export function createApi(deps: ApiDeps): (req: Request) => Promise<Response> {
           const [r] = (await client.readContract({ address: feed, abi: FEED_ABI, functionName: "latestRoundData" })) as readonly [bigint, ...unknown[]];
           roundId = r;
         }
-        return agreementCall(async () => prepareTrigger(await engineFor(c.chainId), c.chainId, idOf(id!), params, roundId, fromOf(c.body)));
+        const step = await agreementCall(async () => prepareTrigger(await engineFor(c.chainId), c.chainId, idOf(id!), params, roundId, fromOf(c.body)));
+        const sim = deps.client(c.chainId);
+        if (sim) {
+          // the contract reverts unless this round crossed the threshold, was fresh and came after creation:
+          // refuse here instead of handing out a transaction that can only fail
+          const ok = await sim.call({ account: step.from, to: step.to, data: step.data }).then(
+            () => true,
+            () => false,
+          );
+          if (!ok) throw new ApiError(409, "TRIGGER_NOT_MET", `feed round ${roundId} does not satisfy this price condition (threshold not crossed, stale, or before creation)`);
+        }
+        return step;
       },
     ],
     ...(["finalize", "refund"] as const).map(

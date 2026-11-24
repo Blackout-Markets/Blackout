@@ -58,7 +58,7 @@ MCP: `blackout_counter_quote`, `blackout_get_counters`, `blackout_revise_quote` 
 | POST | /agreements/:id/status | body `{agreement}` -> per-condition `met`, registry status, `canFinalize`, `canRefund`; wrong struct -> 409 `TERMS_MISMATCH` |
 | POST | /agreements/:id/attest | body `{from}` -> unsigned `AttestationCondition.attest(id)` |
 | POST | /agreements/:id/object | body `{from}` -> unsigned `ObjectionCondition.object(id)` |
-| POST | /agreements/:id/trigger | body `{from, params, roundId?}` (params = the price condition's encoded params; roundId defaults to the feed's latest) -> unsigned `PriceTriggerCondition.trigger(id, params, roundId)`, which latches a fresh post-creation crossing |
+| POST | /agreements/:id/trigger | body `{from, params, roundId?}` (params = the price condition's encoded params; roundId defaults to the feed's latest) -> unsigned `PriceTriggerCondition.trigger(id, params, roundId)`, which latches a fresh post-creation crossing; when the server has an RPC it simulates the call first and answers 409 `TRIGGER_NOT_MET` if that round would revert |
 | POST | /agreements/:id/finalize, /refund | body `{agreement, from}`; refused with 409 `CONDITIONS_UNMET` / `PAST_DEADLINE` / `NOT_EXPIRED` / `CLOSED` instead of a reverting tx |
 
 Condition specs: `time_after {at}`, `before {at}`, `attest {by}`, `deal_settled {settlementId}`,

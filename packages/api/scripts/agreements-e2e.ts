@@ -166,6 +166,8 @@ const pt = created.get("price_trigger")!;
 must(!(await api<{ conditionsMet: boolean }>("POST", `/agreements/${pt.id}/status`, { agreement: pt.agreement })).conditionsMet, "price below threshold");
 const below = await fails(api("POST", `/agreements/${pt.id}/finalize`, { agreement: pt.agreement, from: payee.address }));
 must(below.code === "CONDITIONS_UNMET", `price finalize early: ${below.code}`);
+const noCross = await fails(api("POST", `/agreements/${pt.id}/trigger`, { from: a2.address, params: pt.agreement.conditions[0]!.params }));
+must(noCross.code === "TRIGGER_NOT_MET", `trigger at 400: ${noCross.code}`);
 await pushPrice(460n * 10n ** 8n);
 await send(a2, await api<Step>("POST", `/agreements/${pt.id}/trigger`, { from: a2.address, params: pt.agreement.conditions[0]!.params }));
 await pushPrice(420n * 10n ** 8n);
@@ -174,7 +176,7 @@ const ptb = (await pub.readContract({ address: usdg, abi: Tok.abi, functionName:
 await send(a3, await api<Step>("POST", `/agreements/${pt.id}/finalize`, { agreement: pt.agreement, from: a3.address }));
 const pta = (await pub.readContract({ address: usdg, abi: Tok.abi, functionName: "balanceOf", args: [payee.address] })) as bigint;
 must(pta - ptb === 100_000_000n, "price trigger paid");
-console.log("price_trigger: unmet at 400, refused CONDITIONS_UNMET; 460 round latched by a third party, price back to 420, still released");
+console.log("price_trigger: unmet at 400, refused CONDITIONS_UNMET, trigger refused TRIGGER_NOT_MET; 460 round latched by a third party, price back to 420, still released");
 
 // tampered terms are refused
 const ae = created.get("arbiter_escrow")!;
