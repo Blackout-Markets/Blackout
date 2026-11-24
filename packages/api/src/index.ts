@@ -249,7 +249,7 @@ export function createApi(deps: ApiDeps): (req: Request) => Promise<Response> {
     try {
       await client.readContract({ address: escrow, abi: PERMIT_READ_ABI, functionName: "FUND_TYPEHASH" });
     } catch {
-      throw new ApiError(409, "GASLESS_NOT_DEPLOYED", `the BilateralEscrow on chain ${chainId} predates gasless funding (fundFor); it arrives with the next T1 deploy`);
+      throw new ApiError(409, "GASLESS_NOT_DEPLOYED", `the BilateralEscrow on chain ${chainId} predates gasless funding (fundFor); create the deal on the current escrow`);
     }
     return { escrow, client };
   };

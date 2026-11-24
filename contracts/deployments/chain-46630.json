@@ -1,13 +1,15 @@
 {
-  "AgreementEngine": "0xaD3dCC5769A1955220C746A9f33e3C70699bA6A3",
-  "AttestationCondition": "0xD16638a719B3F96EAB761f0539Adb8D11f8c48C3",
-  "BilateralEscrow": "0x693cF64F1215625e24d4a916b2C73a0C7d3599AB",
-  "CompositeCondition": "0x17DFeaCDB915193820D58A8dBaf22B0D1D8A6f22",
-  "DeadlineCondition": "0x79577921150c42aa90fb2d60BCb971A74a6C027c",
-  "SettlementCondition": "0x6EAaA78b17dEdb63c1110F68a222B46b7a87A3DB",
-  "SettlementFactory": "0x3e91b773FD8Bc2aAba93DB35Ecdd8472B72F0d6e",
-  "SettlementRegistry": "0xEA05C7da1E6332cD366dD40322bfF642c20B204f",
-  "TimeCondition": "0x739924f8dAC1173f2B20C634De1AFD69c1346e50",
+  "AgreementEngine": "0xA73ab66df88d9C5e4835cAA1B45dd1640A09EaD0",
+  "AttestationCondition": "0xFc2cf8CcFf304Bc1e230098829ae33019179f0a4",
+  "BilateralEscrow": "0xEAAe13A8AF993b68f9F747f4645F49e7Ae980C04",
+  "CompositeCondition": "0x1BcD55B5a523152bEc1A7E4d2a2AE1d5F782ad1a",
+  "DeadlineCondition": "0x0aDc37DAB80c60c07301A05f873716f8C5bCC24E",
+  "ObjectionCondition": "0x2f67cbFBEF0E8d11B2FD292B9002b53C44Ad9416",
+  "PriceTriggerCondition": "0x60B2DCe11DFEf3C3D1742EC0EeB3355116aAEE1B",
+  "SettlementCondition": "0x584BccC94A7d45B7e0e49358ea44F5af0fD3a7F3",
+  "SettlementFactory": "0xcEE752d040FC38616E47DA75BCC151A674922C4f",
+  "SettlementRegistry": "0xD593D4CDAbd413681a87031eB251C29be2552cAD",
+  "TimeCondition": "0x5bfcac757C8Ab504f4Fb7B6787e3a0F6dd2449cC",
   "assets": [
     "0xC9f9c86933092BbbfFF3CCb4b105A4A94bf3Bd4E",
     "0x5884aD2f920c162CFBbACc88C9C51AA75eC09E02",
@@ -16,6 +18,6 @@
     "0x71178BAc73cBeb415514eB542a8995b82669778d"
   ],
   "chainId": 46630,
-  "deployBlock": 156270007,
+  "deployBlock": 157281959,
   "owner": "0x8EB93b38B5eFB2eBDa9644580C8682bE00f67c9E"
 }

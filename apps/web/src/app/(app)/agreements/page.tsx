@@ -34,7 +34,8 @@ const BLOCKS = [
   ["Attest", "A named wallet confirms (delivery, milestone, arbiter)."],
   ["Time", "Release at or after a date; deadlines inside branches."],
   ["Settlement", "Another BLACKOUT deal must settle first (chained deals)."],
-  ["Unless", "Optimistic: pays after a window unless the objector objects (needs the next T1 deploy)."],
+  ["Unless", "Optimistic: pays after a window unless the objector objects."],
+  ["Price", "Pays once a Chainlink-style feed crosses a threshold (fresh rounds after creation only)."],
   ["All / Any / k-of-n", "Nest the blocks above, up to 4 levels, 8 per group."],
 ] as const;
 
