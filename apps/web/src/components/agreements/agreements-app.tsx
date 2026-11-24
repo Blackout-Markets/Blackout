@@ -51,6 +51,8 @@ export function AgreementsApp({ chainId, assets }: { chainId: ChainId; assets: A
   const [done, setDone] = useState<Done | null>(null);
   const [saved, setSaved] = useState<Saved[]>([]);
   const [status, setStatus] = useState<Record<string, Status | string>>({});
+  const [vest, setVest] = useState({ firstUnlock: "", tranches: "4", intervalDays: "30", claimDays: "30" });
+  const vesting = tid === "vesting";
 
   useEffect(() => {
     api<{ templates: Template[] }>(chainId, "GET", "/agreements/templates")
@@ -139,6 +141,39 @@ export function AgreementsApp({ chainId, assets }: { chainId: ChainId; assets: A
       setDone({ title: `Locked ${amount} ${meta.symbol} · ${tpl.title}`, hash, block: r.blockNumber, gas: r.gasUsed, url: r.url, note: `Agreement ${short(id)}. Released to ${short(payee)} when its conditions hold; refundable to you after the deadline.` });
     });
 
+  const createVesting = () =>
+    run("Preparing", async () => {
+      if (!owner || !meta) throw new Error("connect a wallet first");
+      if (!isAddress(payee)) throw new Error("payee must be a public wallet address (0x + 40 hex)");
+      const firstUnlock = Math.floor(new Date(vest.firstUnlock).getTime() / 1000);
+      if (!firstUnlock) throw new Error("first unlock is required");
+      const n = Number(vest.tranches);
+      const value = parseUnits(amount || "0", meta.decimals);
+      const v = await api<{ total: string; tranches: { unlockAt: number; amount: string; agreement: Agreement }[]; steps: Step[]; engine: Address }>(chainId, "POST", "/agreements/vesting", {
+        payer: owner, payee, asset, amount: value.toString(), firstUnlock, tranches: n,
+        interval: Math.round(Number(vest.intervalDays) * 86400), claimWindow: Math.round(Number(vest.claimDays) * 86400),
+      });
+      setBusy(`Approve ${amount} ${meta.symbol} in your wallet`);
+      await waitTx(await writeContractAsync({ address: asset, abi: erc20Abi, functionName: "approve", args: [v.engine, BigInt(v.total)], chainId }));
+      let list = load();
+      let last: { hash: Hex; r: Awaited<ReturnType<typeof waitTx>> } | undefined;
+      for (let i = 0; i < v.tranches.length; i++) {
+        setBusy(`Confirm tranche ${i + 1} of ${n} in your wallet`);
+        const hash = await send(v.steps[i + 1]!);
+        setBusy(`Waiting for tranche ${i + 1} on-chain`);
+        const r = await waitTx(hash);
+        const rc = await fetch(`/api/agreements/created?chainId=${chainId}&tx=${hash}`, { cache: "no-store" }).then((x) => x.json());
+        const id = rc?.id as Hex | undefined;
+        if (!id) throw new Error(`tranche ${i + 1} created, but its id was not found in the receipt`);
+        const t = v.tranches[i]!;
+        list = [{ id, title: `Vesting ${i + 1}/${n} · ${new Date(t.unlockAt * 1000).toLocaleDateString()}`, agreement: t.agreement, createdAt: Date.now() }, ...list];
+        localStorage.setItem(STORE, JSON.stringify(list));
+        setSaved(list);
+        last = { hash, r };
+      }
+      setDone({ title: `Vesting ${amount} ${meta.symbol} in ${n} tranches`, hash: last!.hash, block: last!.r.blockNumber, gas: last!.r.gasUsed, url: last!.r.url, note: `Each tranche is released to ${short(payee)} from its unlock date (anyone can trigger it). An unclaimed tranche is refundable to you ${vest.claimDays} days after it unlocks. Not revocable: you cannot take back an unvested tranche early.` });
+    });
+
   const act = (s: Saved, kind: "attest" | "object" | "finalize" | "refund") =>
     run(kind, async () => {
       if (!owner) throw new Error("connect a wallet first");
@@ -171,14 +206,41 @@ export function AgreementsApp({ chainId, assets }: { chainId: ChainId; assets: A
               {t.title}
             </button>
           ))}
+          <button onClick={() => { setTid("vesting"); setError(""); }} className={`rounded-md border px-3 py-1.5 font-mono text-xs ${vesting ? "border-celadon text-celadon" : "border-line text-fg-2 hover:text-fg"}`}>
+            Vesting
+          </button>
         </div>
-        {tpl && <p className="mt-3 text-sm text-fg-2">{tpl.about}</p>}
+        {vesting ? (
+          <p className="mt-3 text-sm text-fg-2">Split the amount into time-locked tranches, one approve then one transaction per tranche. Each tranche pays the payee from its unlock date. Not revocable.</p>
+        ) : (
+          tpl && <p className="mt-3 text-sm text-fg-2">{tpl.about}</p>
+        )}
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <label className="text-sm text-fg-2 sm:col-span-2">
             Payee (public wallet, 0x + 40 hex)
             <input className={field} placeholder="0x…" value={payee} onChange={(e) => setPayee(e.target.value.trim())} />
           </label>
-          {tpl?.params.map((p) => (
+          {vesting && (
+            <>
+              <label className="text-sm text-fg-2 sm:col-span-2">
+                First unlock
+                <input className={field} type="datetime-local" value={vest.firstUnlock} onChange={(e) => setVest({ ...vest, firstUnlock: e.target.value })} />
+              </label>
+              <label className="text-sm text-fg-2">
+                Tranches (1–24)
+                <input className={field} inputMode="numeric" value={vest.tranches} onChange={(e) => setVest({ ...vest, tranches: e.target.value })} />
+              </label>
+              <label className="text-sm text-fg-2">
+                Every (days)
+                <input className={field} inputMode="decimal" value={vest.intervalDays} onChange={(e) => setVest({ ...vest, intervalDays: e.target.value })} />
+              </label>
+              <label className="text-sm text-fg-2">
+                Claim window (days)
+                <input className={field} inputMode="decimal" value={vest.claimDays} onChange={(e) => setVest({ ...vest, claimDays: e.target.value })} />
+              </label>
+            </>
+          )}
+          {!vesting && tpl?.params.map((p) => (
             <label key={p.name} className="text-sm text-fg-2 sm:col-span-2">
               <span className="capitalize">{p.name}</span> · {p.about}
               <input
@@ -200,14 +262,16 @@ export function AgreementsApp({ chainId, assets }: { chainId: ChainId; assets: A
             Amount
             <input className={field} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
           </label>
-          <label className="text-sm text-fg-2">
-            Refundable after (hours)
-            <input className={field} inputMode="numeric" value={hours} onChange={(e) => setHours(e.target.value)} />
-          </label>
+          {!vesting && (
+            <label className="text-sm text-fg-2">
+              Refundable after (hours)
+              <input className={field} inputMode="numeric" value={hours} onChange={(e) => setHours(e.target.value)} />
+            </label>
+          )}
         </div>
         <p className="mt-3 text-xs text-fg-3">On-chain: payer, payee, asset, amount and conditions are public calldata. Funds sit in AgreementEngine, not with BLACKOUT.</p>
-        <button className="btn-signal mt-5 disabled:opacity-40" disabled={!owner || wrongChain || !!busy} onClick={create}>
-          {busy || "Lock funds"}
+        <button className="btn-signal mt-5 disabled:opacity-40" disabled={!owner || wrongChain || !!busy} onClick={vesting ? createVesting : create}>
+          {busy || (vesting ? "Lock vesting" : "Lock funds")}
         </button>
         {error && <p role="alert" className="mt-4 border-l-2 border-danger pl-3 font-mono text-xs text-danger">{error}</p>}
       </section>
@@ -239,7 +303,7 @@ export function AgreementsApp({ chainId, assets }: { chainId: ChainId; assets: A
                   )}
                   {ok && !ok.closed && (
                     <div className="mt-3 flex flex-wrap gap-2">
-                      {s.title.startsWith("Optimistic") ? (
+                      {s.title.startsWith("Vesting") ? null : s.title.startsWith("Optimistic") ? (
                         <button className="btn-ghost !px-3 !py-1 text-xs" disabled={!!busy} onClick={() => act(s, "object")}>Object</button>
                       ) : (
                         <button className="btn-ghost !px-3 !py-1 text-xs" disabled={!!busy} onClick={() => act(s, "attest")}>Confirm as me</button>
