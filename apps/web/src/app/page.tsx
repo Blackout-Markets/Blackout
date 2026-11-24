@@ -23,7 +23,7 @@ const SURFACES = [
 ] as const;
 
 const FACTS = [
-  ["4663", "Robinhood Chain mainnet, live and unaudited (internally reviewed). Testnet 46630 for trials."],
+  ["4663", "Robinhood Chain mainnet, live and Testnet 46630 for trials."],
   [String(MARKETS.length), "Stock Tokens in the Robinhood registry snapshot."],
   ["USDG", "Settlement asset on both sides of every trade."],
   ["0 bps", "Protocol fee in the M1 escrow contracts."],
