@@ -68,6 +68,10 @@ export class BlackoutApiError extends Error {
   }
 }
 
+/** EIP-712 typed data (viem `signTypedData` shape). */
+export type TypedData = { domain: Record<string, unknown>; types: Record<string, { name: string; type: string }[]>; primaryType: string; message: Record<string, unknown> };
+export type GaslessFunding = { chainId: number; party: Address; fund: TypedData; permit: TypedData | null; next: string; summary: string };
+
 export class UnsafeActionError extends Error {}
 
 export type BlackoutOptions = {
@@ -226,6 +230,16 @@ export class Blackout {
     get: (id: Hex) => this.request<DealView>("GET", `/settlements/${id}`),
     prepareFund: (id: Hex, terms: EscrowTerms, from?: Address) =>
       this.request<PreparedTx>("POST", `/settlements/${id}/fund`, { body: { from: from ?? this.walletAddress(), terms } }),
+    /** Gasless funding, step 1: EIP-712 Fund (+ EIP-2612 Permit when the token supports it) for `party` to sign. */
+    prepareGasless: (id: Hex, terms: EscrowTerms, party?: Address) =>
+      this.request<GaslessFunding>("POST", `/settlements/${id}/gasless`, { body: { from: party ?? this.walletAddress(), terms } }),
+    /** Gasless funding, step 2: the `fundFor` call any relayer (`from`) may send with the party's signatures. */
+    prepareFundFor: (
+      id: Hex,
+      terms: EscrowTerms,
+      sig: { party: Address; signature: Hex; permitSignature?: Hex; permitDeadline?: string | number },
+      from?: Address,
+    ) => this.request<PreparedTx>("POST", `/settlements/${id}/fund-for`, { body: { ...sig, terms, from: from ?? this.walletAddress() } }),
     prepareRefund: (id: Hex, terms: EscrowTerms, from?: Address) =>
       this.request<PreparedTx>("POST", `/settlements/${id}/refund`, { body: { from: from ?? this.walletAddress(), terms } }),
     /**

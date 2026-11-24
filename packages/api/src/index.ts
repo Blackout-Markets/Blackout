@@ -23,6 +23,7 @@ import {
   isAddress,
   keccak256,
   parseAbi,
+  parseSignature,
   stringToHex,
   verifyTypedData,
   type Address,
@@ -203,6 +204,120 @@ export function createApi(deps: ApiDeps): (req: Request) => Promise<Response> {
     if (/^0x0+$/.test(termsHash)) throw new ApiError(404, "NOT_FOUND", "no settlement with this id on this chain");
     const status = closed ? "CLOSED" : buyerFunded || sellerFunded ? "PARTIALLY_FUNDED" : "OPEN";
     return { settlementId: id as Hex, chainId, escrow, termsHash, buyerFunded, sellerFunded, closed, status };
+  };
+
+  const PERMIT_READ_ABI = parseAbi([
+    "function eip712Domain() view returns (bytes1, string, string, uint256, address, bytes32, uint256[])",
+    "function nonces(address) view returns (uint256)",
+    "function name() view returns (string)",
+    "function FUND_TYPEHASH() view returns (bytes32)",
+  ]);
+  const FUND_TYPES = { Fund: [{ name: "settlementId", type: "bytes32" }, { name: "party", type: "address" }] } as const;
+  const PERMIT_TYPES = {
+    Permit: [
+      { name: "owner", type: "address" },
+      { name: "spender", type: "address" },
+      { name: "value", type: "uint256" },
+      { name: "nonce", type: "uint256" },
+      { name: "deadline", type: "uint256" },
+    ],
+  } as const;
+  const escrowDomain = (chainId: number, escrow: Address) => ({ name: "BLACKOUT BilateralEscrow", version: "1", chainId, verifyingContract: escrow });
+
+  /** Shared checks for funding one leg as `party`: the deal exists, terms match, it is open and this side is unfunded. */
+  const fundingLeg = async (c: Ctx, id: string, party: string | undefined, rawTerms: unknown) => {
+    if (!party || !isAddress(party)) throw bad("`from` / `party` must be the funding party's address");
+    const parsed = EscrowTerms.safeParse(rawTerms);
+    if (!parsed.success) throw bad("`terms` must be BilateralEscrow.Terms with base-unit string amounts");
+    const terms = parsed.data as Terms;
+    const deal = await readDeal(c.chainId, id);
+    if (hashTerms(terms) !== deal.termsHash) throw new ApiError(409, "TERMS_MISMATCH", "terms do not hash to this settlement");
+    if (deal.closed) throw new ApiError(409, "CLOSED", "settlement is already closed");
+    if (now() > terms.deadline) throw new ApiError(409, "PAST_DEADLINE", "funding deadline has passed; use refund");
+    const who = getAddress(party);
+    const isBuyer = who.toLowerCase() === terms.buyer.toLowerCase();
+    if (!isBuyer && who.toLowerCase() !== terms.seller.toLowerCase()) throw new ApiError(403, "NOT_PARTY", "`from` is neither buyer nor seller");
+    if (isBuyer ? deal.buyerFunded : deal.sellerFunded) throw new ApiError(409, "ALREADY_FUNDED", "this side is already funded");
+    const token = getAddress(isBuyer ? terms.payToken : terms.deliverToken);
+    const amount = isBuyer ? terms.payAmount : terms.deliverAmount;
+    return { deal, terms, party: who, isBuyer, token, amount, settles: isBuyer ? deal.sellerFunded : deal.buyerFunded };
+  };
+
+  /** The escrow on this chain must have `fundFor` (added after the first testnet deploy). */
+  const needGasless = async (chainId: number) => {
+    const { escrow, client } = await needEscrow(chainId);
+    try {
+      await client.readContract({ address: escrow, abi: PERMIT_READ_ABI, functionName: "FUND_TYPEHASH" });
+    } catch {
+      throw new ApiError(409, "GASLESS_NOT_DEPLOYED", `the BilateralEscrow on chain ${chainId} predates gasless funding (fundFor); it arrives with the next T1 deploy`);
+    }
+    return { escrow, client };
+  };
+
+  /** Body {from, terms}: the two EIP-712 messages the party signs off-chain (no gas) for a relayer to submit its leg. */
+  const prepareGasless = async (c: Ctx, id: string) => {
+    const b = (c.body ?? {}) as { from?: string; terms?: unknown; permitDeadline?: number };
+    const { escrow, client } = await needGasless(c.chainId);
+    const leg = await fundingLeg(c, id, b.from, b.terms);
+    let permit: unknown = null;
+    try {
+      const nonce = await client.readContract({ address: leg.token, abi: PERMIT_READ_ABI, functionName: "nonces", args: [leg.party] });
+      let name: string;
+      let version = "1";
+      try {
+        const d = await client.readContract({ address: leg.token, abi: PERMIT_READ_ABI, functionName: "eip712Domain" });
+        name = d[1];
+        version = d[2];
+      } catch {
+        name = await client.readContract({ address: leg.token, abi: PERMIT_READ_ABI, functionName: "name" });
+      }
+      const deadline = b.permitDeadline ?? leg.terms.deadline;
+      permit = {
+        domain: { name, version, chainId: c.chainId, verifyingContract: leg.token },
+        types: PERMIT_TYPES,
+        primaryType: "Permit",
+        message: { owner: leg.party, spender: escrow, value: leg.amount, nonce: nonce.toString(), deadline: String(deadline) },
+      };
+    } catch {
+      permit = null; // token without EIP-2612: the party approves once (that tx needs gas), funding stays gasless
+    }
+    return {
+      chainId: c.chainId,
+      party: leg.party,
+      fund: { domain: escrowDomain(c.chainId, escrow), types: FUND_TYPES, primaryType: "Fund", message: { settlementId: id, party: leg.party } },
+      permit,
+      next: `POST /settlements/${id}/fund-for with {party, terms, signature, permitSignature, permitDeadline}; any wallet may submit the returned call`,
+      summary: `Sign to let any relayer deposit ${leg.amount} base units of ${leg.token} as ${leg.isBuyer ? "buyer" : "seller"} of this settlement. The signature covers this one leg of this one deal; the relayer pays gas and cannot redirect funds.`,
+    };
+  };
+
+  /** Body {party, terms, signature, permitSignature?, permitDeadline?, from?}: checks the Fund signature, returns `fundFor`. */
+  const prepareFundFor = async (c: Ctx, id: string): Promise<PreparedTx> => {
+    const b = (c.body ?? {}) as { party?: string; terms?: unknown; signature?: string; permitSignature?: string; permitDeadline?: number | string; from?: string };
+    const { escrow, client } = await needGasless(c.chainId);
+    const leg = await fundingLeg(c, id, b.party, b.terms);
+    if (!b.signature || !/^0x[0-9a-fA-F]+$/.test(b.signature)) throw bad("`signature` (the party's Fund signature) is required");
+    const ok = await client
+      .verifyTypedData({ address: leg.party, domain: escrowDomain(c.chainId, escrow), types: FUND_TYPES, primaryType: "Fund", message: { settlementId: id as Hex, party: leg.party }, signature: b.signature as Hex })
+      .catch(() => false);
+    if (!ok) throw new ApiError(401, "BAD_SIGNATURE", "signature is not the party's Fund signature for this settlement");
+    let permit = { deadline: 0n, v: 0, r: ("0x" + "0".repeat(64)) as Hex, s: ("0x" + "0".repeat(64)) as Hex };
+    if (b.permitSignature) {
+      if (b.permitDeadline === undefined) throw bad("`permitDeadline` must accompany `permitSignature`");
+      const sig = parseSignature(b.permitSignature as Hex);
+      permit = { deadline: BigInt(b.permitDeadline), v: Number(sig.v ?? BigInt(27 + (sig.yParity ?? 0))), r: sig.r, s: sig.s };
+    }
+    const from = b.from && isAddress(b.from) ? getAddress(b.from) : leg.party;
+    return {
+      chainId: c.chainId,
+      from,
+      to: escrow,
+      data: encodeFunctionData({ abi: BILATERAL_ESCROW_ABI, functionName: "fundFor", args: [id as Hex, termsTuple(leg.terms), leg.party, b.signature as Hex, permit] } as never),
+      value: "0",
+      summary: `Relay ${leg.party}'s ${leg.isBuyer ? "buyer" : "seller"} deposit (${leg.amount} base units of ${leg.token}). The sender pays gas only; tokens move from the party into escrow.${
+        leg.settles ? " The other side is funded: this settles the trade atomically." : ""
+      }`,
+    };
   };
 
   /** Body {from, terms}: checks the terms open the deal on chain, then returns the unsigned call. */
@@ -430,6 +545,8 @@ export function createApi(deps: ApiDeps): (req: Request) => Promise<Response> {
     ["POST", "rfqs/:id/settlement", async (c) => relayCall(() => deps.relay.linkSettlement(c.body))],
     ["GET", "settlements/:id", async (c, [id]) => readDeal(c.chainId, id!)],
     ["POST", "settlements/:id/fund", async (c, [id]) => prepare(c, id!, "fund")],
+    ["POST", "settlements/:id/gasless", async (c, [id]) => prepareGasless(c, id!)],
+    ["POST", "settlements/:id/fund-for", async (c, [id]) => prepareFundFor(c, id!)],
     ["POST", "settlements/:id/refund", async (c, [id]) => prepare(c, id!, "refund")],
     [
       "GET",

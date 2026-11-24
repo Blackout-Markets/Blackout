@@ -67,6 +67,7 @@ export async function llmsTxt(origin: string): Promise<string> {
     "2. Taker POST /rfqs, encrypted to invited makers.",
     "3. Makers POST /rfqs/:id/quotes; taker decrypts locally and POST /quotes/:id/accept.",
     "4. Each side POST /settlements/:id/fund -> unsigned tx (+ approval). Send it from your own wallet.",
+    "   Gasless: POST /settlements/:id/gasless -> sign Fund (+ Permit) off-chain; any relayer sends POST /settlements/:id/fund-for (escrows with fundFor only).",
     "5. The second deposit swaps both sides atomically in BilateralEscrow. After the deadline either side can refund.",
     "6. GET /receipts/:id: public receipt without size or price.",
     "",

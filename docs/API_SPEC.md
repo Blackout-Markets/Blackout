@@ -32,6 +32,8 @@ Client: `packages/sdk` (`new Blackout({ baseUrl, chainId, signer, coordinationKe
 | POST | /rfqs/:id/cancel, /rfqs/:id/settlement | EIP-712 | |
 | GET | /settlements/:id | - | `OPEN / PARTIALLY_FUNDED / CLOSED` from BilateralEscrow |
 | POST | /settlements/:id/fund | body `{from, terms}` | terms must hash to the deal; returns PreparedTx + approval |
+| POST | /settlements/:id/gasless | body `{from, terms, permitDeadline?}` | gasless step 1: EIP-712 `Fund(bytes32 settlementId,address party)` for domain "BLACKOUT BilateralEscrow" v1, plus an EIP-2612 `Permit` for the leg amount when the token supports it (`permit: null` otherwise: approve once). 409 `GASLESS_NOT_DEPLOYED` on an escrow without `fundFor` |
+| POST | /settlements/:id/fund-for | body `{party, terms, signature, permitSignature?, permitDeadline?, from?}` | gasless step 2: verifies the Fund signature (EOA or ERC-1271), returns the `fundFor` PreparedTx for any relayer `from`; tokens move only from `party` to escrow (401 `BAD_SIGNATURE`) |
 | POST | /settlements/:id/refund | body `{from, terms}` | only after deadline |
 | GET | /receipts/:id | - | public receipt (no size/price) |
 | GET | /agents/:agent/policy?account=&token= | - | on-chain session + remaining limits |

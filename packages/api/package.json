@@ -11,6 +11,7 @@
     "lint": "tsc --noEmit -p .",
     "test": "vitest run",
     "e2e:agreements": "tsx scripts/agreements-e2e.ts",
+    "e2e:gasless": "tsx scripts/gasless-e2e.ts",
     "keeper": "tsx scripts/keeper.ts"
   },
   "dependencies": {
