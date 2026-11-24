@@ -1,5 +1,5 @@
 import { CoordinationRelay } from "@blackout/private-rfq";
-import { robinhoodTestnet } from "@blackout/chains";
+import { robinhoodMainnet, robinhoodTestnet } from "@blackout/chains";
 
 /**
  * Dev coordination relay: one in-memory instance per server process (kept on globalThis so hot reload does not
@@ -9,5 +9,5 @@ import { robinhoodTestnet } from "@blackout/chains";
 const g = globalThis as typeof globalThis & { __blackoutRelay?: CoordinationRelay };
 
 export const relay: CoordinationRelay = (g.__blackoutRelay ??= new CoordinationRelay({
-  chainIds: [robinhoodTestnet.id],
+  chainIds: [robinhoodTestnet.id, robinhoodMainnet.id],
 }));

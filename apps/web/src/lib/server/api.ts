@@ -1,11 +1,12 @@
 import { alertWebhook, codeCheck, createApi, governanceCheck, Monitor, rpcCheck, watchAgentAccounts, watchEscrow, watcherCheck, watchTimelock, watchVault, webhookCheck, WebhookHub, type Check } from "@blackout/api";
 import { getAddress, isAddress } from "viem";
-import { DEFAULT_CHAIN, localAnvil, robinhoodTestnet } from "@blackout/chains";
+import { DEFAULT_CHAIN, localAnvil, robinhoodMainnet, robinhoodTestnet } from "@blackout/chains";
 import { canonicalMarkets } from "@blackout/market-data";
 import { clientFor, lookupReceipt, readJson, receiptContracts } from "./receipts";
 import { relay } from "./relay";
 
-const CHAINS = [robinhoodTestnet.id, localAnvil.id];
+// mainnet 4663 is live (unaudited, internally reviewed); testnet stays the default chain
+const CHAINS = [robinhoodTestnet.id, robinhoodMainnet.id, localAnvil.id];
 
 /** `BLACKOUT_API_KEYS="alice:bk_xxx,bob:bk_yyy"`. Unset = open API; webhooks then refuse (they need a key owner). */
 function apiKeys(): Record<string, string> | undefined {
