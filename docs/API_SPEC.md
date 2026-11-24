@@ -83,6 +83,12 @@ pays gas and never receives funds. CLI: `RPC_URL=… pnpm --filter @blackout/api
 `KEEPER_PRIVATE_KEY=… … keeper --send --loop 30`. Agreements created through other wrappers are reported as
 `unrecoverable` and must be finalized by a party.
 
+Hosted keeper: the web server runs the same keeper in-process when `KEEPER_PRIVATE_KEY` is set (off otherwise).
+Env: `KEEPER_CHAIN_ID` (default 46630), `KEEPER_INTERVAL` seconds (default 30, min 10), `KEEPER_FROM_BLOCK` (default the
+deployment's `deployBlock`); mainnet 4663 also needs `KEEPER_ALLOW_MAINNET=1`. Each action is simulated before it is
+sent. `GET /api/keeper` -> `{enabled, chainId, address, intervalSec, ticks, lastTick, lastError, recent[{id, kind,
+amount, to, hash, status}], disabledReason}`; it never returns the key, and RPC URLs in errors are masked.
+
 ## Discovery
 `/llms.txt`, `/openapi.json` (OpenAPI 3.1) and `/.well-known/agent-card.json` are generated at request time from the
 same route table as /developers and from `contracts/deployments/*-46630.json`.

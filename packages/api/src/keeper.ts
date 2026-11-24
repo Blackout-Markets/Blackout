@@ -1,5 +1,5 @@
 import { AGREEMENT_ENGINE_ABI, scanLogs } from "@blackout/proofs";
-import { decodeFunctionData, encodeFunctionData, getAddress, isAddressEqual, parseAbi, parseAbiItem, type Address, type Hex, type PublicClient } from "viem";
+import { decodeFunctionData, type WalletClient, encodeFunctionData, getAddress, isAddressEqual, parseAbi, parseAbiItem, type Address, type Hex, type PublicClient } from "viem";
 import { agreementTuple, hashAgreement, type AgreementStruct } from "./agreements";
 
 /**
@@ -139,4 +139,36 @@ export class AgreementKeeper {
     this.tracked.delete(id.toLowerCase());
     this.done.add(id.toLowerCase());
   }
+}
+
+export type KeeperSent = { id: Hex; kind: KeeperAction["kind"]; amount: string; to: Address; hash?: Hex; status: "success" | "reverted" | "skipped"; reason?: string; at: number };
+export type KeeperTick = { head: bigint; at: number; tracked: number; waiting: number; unrecoverable: number; sent: KeeperSent[] };
+
+/**
+ * One keeper round: index, plan against the head block time, then (with a wallet) simulate and send each action.
+ * A failed simulation is skipped (another keeper won, or a condition flipped); the next round re-reads chain state.
+ */
+export async function keeperTick(keeper: AgreementKeeper, client: PublicClient, wallet?: WalletClient): Promise<KeeperTick> {
+  const head = await keeper.sync();
+  const block = await client.getBlock({ blockNumber: head });
+  const at = Number(block.timestamp);
+  const r = await keeper.plan(at);
+  const sent: KeeperSent[] = [];
+  for (const a of r.actions) {
+    const to = a.kind === "finalize" ? a.payee : a.payer;
+    if (!wallet?.account) {
+      sent.push({ id: a.id, kind: a.kind, amount: a.amount, to, status: "skipped", reason: "plan only", at });
+      continue;
+    }
+    try {
+      await client.call({ account: wallet.account.address, to: a.to, data: a.data });
+      const hash = await wallet.sendTransaction({ account: wallet.account, chain: wallet.chain, to: a.to, data: a.data });
+      const rc = await client.waitForTransactionReceipt({ hash });
+      if (rc.status === "success") keeper.settled(a.id);
+      sent.push({ id: a.id, kind: a.kind, amount: a.amount, to, hash, status: rc.status, at });
+    } catch (e) {
+      sent.push({ id: a.id, kind: a.kind, amount: a.amount, to, status: "skipped", reason: (e as Error).message.split("\n")[0], at });
+    }
+  }
+  return { head, at, tracked: r.tracked, waiting: r.waiting.length, unrecoverable: r.unrecoverable.length, sent };
 }
