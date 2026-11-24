@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { robinhoodTestnet } from "@blackout/chains";
+import { appChain } from "@/lib/chain";
 import { ProveBench } from "@/components/shielded/prove-bench";
 import { VaultApp } from "@/components/shielded/vault-app";
 
@@ -12,7 +12,8 @@ const OPS = [
   ["Withdraw", "Note in, public ERC-20 out", "Amount, asset and recipient are public, the sender is not"],
 ] as const;
 
-export default function Page() {
+export default async function Page() {
+  const chainId = await appChain();
   return (
     <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 sm:py-12">
       <p className="label">Module M3 · Shielded Settlement</p>
@@ -24,7 +25,7 @@ export default function Page() {
       </p>
 
       <section className="mt-10">
-        <VaultApp chainId={robinhoodTestnet.id} />
+        <VaultApp chainId={chainId} />
       </section>
 
       <div className="mt-10 rounded-[14px] border border-line">

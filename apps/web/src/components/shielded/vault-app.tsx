@@ -112,7 +112,7 @@ export function VaultApp({ chainId }: { chainId: ChainId }) {
         /rejected|denied/i.test(msg)
           ? "Request rejected in the wallet."
           : /insufficient funds/i.test(full)
-            ? `This wallet (${owner ? short(owner) : "connected"}) has no ETH for gas on Robinhood Chain Testnet. The connected wallet pays the gas even for withdrawals. Top it up at faucet.testnet.chain.robinhood.com, then try again; your shielded balance is unchanged.`
+            ? `This wallet (${owner ? short(owner) : "connected"}) has no ETH for gas on this network. The connected wallet pays the gas even for withdrawals. Top it up at faucet.testnet.chain.robinhood.com, then try again; your shielded balance is unchanged.`
             : msg,
       );
     } finally {
@@ -209,7 +209,7 @@ export function VaultApp({ chainId }: { chainId: ChainId }) {
         {!owner ? (
           <p className="mt-4 text-sm text-fg-2">Connect a wallet in the header to use the vault.</p>
         ) : wrongChain ? (
-          <button className="btn-signal mt-4" onClick={() => switchChain({ chainId })}>Switch to Robinhood Chain Testnet</button>
+          <button className="btn-signal mt-4" onClick={() => switchChain({ chainId })}>Switch to {chainId === 4663 ? "Robinhood Chain" : "Robinhood Chain Testnet"}</button>
         ) : !shieldedAddr ? (
           <div className="mt-4 space-y-3">
             <p className="text-sm text-fg-2">

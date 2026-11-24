@@ -71,7 +71,7 @@ export function AgreementsApp({ chainId, assets }: { chainId: ChainId; assets: A
       await fn();
     } catch (e) {
       const m = e instanceof Error ? ((e as { shortMessage?: string }).shortMessage ?? e.message.split("\n")[0]!) : String(e);
-      setError(/rejected|denied/i.test(m) ? "Request rejected in the wallet." : /insufficient funds/i.test(m) ? "This wallet has no ETH for gas on Robinhood Chain Testnet." : m);
+      setError(/rejected|denied/i.test(m) ? "Request rejected in the wallet." : /insufficient funds/i.test(m) ? "This wallet has no ETH for gas on this network." : m);
     } finally {
       setBusy("");
     }
@@ -198,7 +198,7 @@ export function AgreementsApp({ chainId, assets }: { chainId: ChainId; assets: A
         {!owner ? (
           <p className="mt-4 text-sm text-fg-2">Connect a wallet in the header.</p>
         ) : wrongChain ? (
-          <button className="btn-signal mt-4" onClick={() => switchChain({ chainId })}>Switch to Robinhood Chain Testnet</button>
+          <button className="btn-signal mt-4" onClick={() => switchChain({ chainId })}>Switch to {chainId === 4663 ? "Robinhood Chain" : "Robinhood Chain Testnet"}</button>
         ) : null}
         <div className="mt-4 flex flex-wrap gap-2">
           {templates.map((t) => (

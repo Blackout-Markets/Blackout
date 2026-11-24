@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useAccount, useConnect, useDisconnect, useSwitchChain } from "wagmi";
-import { TARGET_CHAIN } from "@/lib/wagmi";
 
 function short(a: string) {
   return `${a.slice(0, 6)}…${a.slice(-4)}`;
@@ -12,7 +11,7 @@ function short(a: string) {
  * EIP-6963 wallet picker. Lists every announced provider; falls back to a clear
  * "no wallet detected" state. Wrong network gets an explicit switch action (brief §29 UI cases).
  */
-export function ConnectWallet() {
+export function ConnectWallet({ target }: { target: 46630 | 4663 }) {
   const { address, chainId, status } = useAccount();
   const { connectors, connect, isPending, error } = useConnect();
   const { disconnect } = useDisconnect();
@@ -39,21 +38,21 @@ export function ConnectWallet() {
   }
 
   if (status === "connected" && address) {
-    const wrong = chainId !== TARGET_CHAIN.id;
+    const wrong = chainId !== target;
     return (
       <div className="flex items-center gap-2">
         {wrong ? (
           <button
-            onClick={() => switchChain({ chainId: TARGET_CHAIN.id })}
+            onClick={() => switchChain({ chainId: target })}
             disabled={switching}
             className="h-9 rounded-full border border-warn/40 bg-warn/10 px-3 font-mono text-xs text-warn"
           >
-            {switching ? "SWITCHING…" : `WRONG NETWORK · SWITCH TO ${TARGET_CHAIN.id}`}
+            {switching ? "SWITCHING…" : `WRONG NETWORK · SWITCH TO ${target}`}
           </button>
         ) : (
           <span className="flex h-9 items-center gap-2 rounded-full border border-line bg-celadon-900/60 px-3 font-mono text-xs text-celadon">
             <span className="size-1.5 rounded-full bg-celadon" />
-            {TARGET_CHAIN.id}
+            {target}
           </span>
         )}
         <button
@@ -85,7 +84,7 @@ export function ConnectWallet() {
             <button
               key={c.uid}
               onClick={() => {
-                connect({ connector: c, chainId: TARGET_CHAIN.id });
+                connect({ connector: c, chainId: target });
                 setOpen(false);
               }}
               className="flex w-full items-center gap-3 rounded-md px-2 py-2 text-left text-sm hover:bg-ink-850"

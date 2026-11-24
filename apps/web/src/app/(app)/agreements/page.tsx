@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { robinhoodTestnet } from "@blackout/chains";
+import { appChain, chainLabel, type AppChainId } from "@/lib/chain";
 import { erc20Abi, getAddress, isAddress, type Address } from "viem";
 import { AgreementsApp } from "@/components/agreements/agreements-app";
 import { clientFor, readJson } from "@/lib/server/receipts";
@@ -7,9 +7,7 @@ import { clientFor, readJson } from "@/lib/server/receipts";
 export const metadata: Metadata = { title: "Programmable Agreements" };
 export const dynamic = "force-dynamic";
 
-const CHAIN = robinhoodTestnet.id;
-
-async function assets(): Promise<{ address: Address; symbol: string; decimals: number }[]> {
+async function assets(CHAIN: AppChainId): Promise<{ address: Address; symbol: string; decimals: number }[]> {
   const t1 = await readJson(`chain-${CHAIN}.json`);
   const list = ((t1?.assets as string[] | undefined) ?? []).filter((a) => isAddress(a)).map((a) => getAddress(a));
   const client = clientFor(CHAIN);
@@ -40,10 +38,11 @@ const BLOCKS = [
 ] as const;
 
 export default async function Page() {
-  const list = await assets();
+  const CHAIN = await appChain();
+  const list = await assets(CHAIN);
   return (
     <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 sm:py-12">
-      <p className="label">Module M1 · Programmable Agreements · Robinhood Chain testnet {CHAIN}</p>
+      <p className="label">Module M1 · Programmable Agreements · {chainLabel(CHAIN)}</p>
       <h1 className="display mt-3 text-4xl sm:text-5xl">Agreements</h1>
       <p className="mt-4 max-w-2xl text-fg-2">
         Lock tokens in AgreementEngine with conditions. Anyone can release them to the payee once every condition holds,

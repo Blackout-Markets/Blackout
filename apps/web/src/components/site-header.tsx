@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { appChain } from "@/lib/chain";
 import { ConnectWallet } from "./connect-wallet";
+import { NetworkSwitch } from "./network-switch";
 import { MobileNav } from "./mobile-nav";
 
 const NAV = [
@@ -29,7 +31,8 @@ export function Wordmark({ className = "", size = 24 }: { className?: string; si
   );
 }
 
-export function SiteHeader() {
+export async function SiteHeader() {
+  const chain = await appChain();
   return (
     <header className="sticky top-0 z-40 px-3 pt-3 lg:px-4">
       <div className="relative mx-auto max-w-[1440px]">
@@ -45,12 +48,9 @@ export function SiteHeader() {
             ))}
           </nav>
           <div className="ml-auto flex items-center gap-3">
-            <span className="hidden items-center gap-2 rounded-[6px] border border-line px-3 py-[7px] font-mono text-[11px] text-fg-2 md:inline-flex">
-              <span aria-hidden className="h-[6px] w-[6px] rounded-full bg-warn" />
-              Testnet 46630
-            </span>
-            <ConnectWallet />
-            <MobileNav items={NAV} />
+            <NetworkSwitch chainId={chain} />
+            <ConnectWallet target={chain} />
+            <MobileNav items={NAV} chainId={chain} />
           </div>
         </div>
       </div>
