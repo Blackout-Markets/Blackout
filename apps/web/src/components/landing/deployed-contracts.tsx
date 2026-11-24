@@ -69,9 +69,7 @@ export async function DeployedContracts() {
         </h2>
         <p className="mt-6 max-w-[40rem] text-[15px] leading-relaxed text-fg-2">
           Every address below links to its source on the Robinhood Chain
-          explorer. Unaudited (internally reviewed): owned by a 48 h timelock
-          behind a Safe 2-of-3, shielded deposits capped at 10 tokens per asset.
-          Testnet 46630 addresses are on the Developers page.
+          explorer. Testnet 46630 addresses are on the Developers page.
         </p>
         <div className="mt-12 grid gap-10 xl:grid-cols-2">
           {groups.map((g) => (
