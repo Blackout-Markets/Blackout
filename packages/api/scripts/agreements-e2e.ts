@@ -98,13 +98,14 @@ const PARAMS: Record<string, Record<string, unknown>> = {
   panel: { arbiters: [a1.address, a2.address, a3.address], k: 2 },
   payer_or_arbiter: { arbiter: a1.address },
   after_deal: { settlementId: `0x${"ab".repeat(32)}` },
-  time_lock: { unlockAt: clock + 30 },
+  time_lock: { unlockAt: clock + 90 },
   optimistic: { objector: payer.address, windowEnds: clock + 30 },
   price_trigger: { feed, direction: 0, threshold: String(450n * 10n ** 8n), maxAge: 3600 },
+  performance_bond: { arbiter: a1.address, dueAt: clock + 400 },
 };
 const optimisticB = { objector: payer.address, windowEnds: clock + 30 };
 for (const t of templates) {
-  const p = await api<{ agreement: AgreementStruct; termsHash: Hex; steps: Step[] }>("POST", "/agreements", { ...base, template: t.id, params: PARAMS[t.id], deadline: clock + 600 });
+  const p = await api<{ agreement: AgreementStruct; termsHash: Hex; steps: Step[] }>("POST", "/agreements", { ...base, template: t.id, params: PARAMS[t.id], deadline: clock + (t.id === "performance_bond" ? 3000 : 600) });
   const onchainHash = (await pub.readContract({ address: dep.AgreementEngine, abi: AGREEMENT_ENGINE_ABI, functionName: "hashAgreement", args: [{ ...p.agreement, amount: BigInt(p.agreement.amount), deadline: BigInt(p.agreement.deadline) }] } as never)) as Hex;
   must(onchainHash === p.termsHash, `${t.id}: TS hash ${p.termsHash} != engine ${onchainHash}`);
   await send(payer, p.steps[0]!);
@@ -123,6 +124,27 @@ await send(payer, ob.steps[0]!);
 const obr = await send(payer, ob.steps[1]!);
 const obId = obr.logs.find((l) => l.address.toLowerCase() === dep.SettlementFactory.toLowerCase())!.topics[1] as Hex;
 await send(payer, await api<Step>("POST", `/agreements/${obId}/object`, { from: payer.address }));
+
+// a second bond nobody claims: refund stays refused until the claim period (deadline) ends
+const bb = await api<{ agreement: AgreementStruct; steps: Step[] }>("POST", "/agreements", { ...base, template: "performance_bond", params: { arbiter: a1.address, dueAt: clock + 400 }, deadline: clock + 3000 });
+await send(payer, bb.steps[0]!);
+const bondB = (await send(payer, bb.steps[1]!)).logs.find((l) => l.address.toLowerCase() === dep.SettlementFactory.toLowerCase())!.topics[1] as Hex;
+const bond = created.get("performance_bond")!;
+await send(a1, await api<Step>("POST", `/agreements/${bond.id}/attest`, { from: a1.address }));
+const bondEarly = await fails(api("POST", `/agreements/${bond.id}/finalize`, { agreement: bond.agreement, from: payee.address }));
+must(bondEarly.code === "CONDITIONS_UNMET", `bond claim before dueAt: ${bondEarly.code}`);
+
+// vesting: 3 tranches of 1 USDG, unlocking at +100, +1100, +2100 from now
+const vNow = Number((await pub.getBlock()).timestamp);
+const vest = await api<{ total: string; tranches: { unlockAt: number; amount: string; agreement: AgreementStruct; termsHash: Hex }[]; steps: Step[] }>("POST", "/agreements/vesting", {
+  payer: payer.address, payee: payee.address, asset: usdg, amount: "3000000", firstUnlock: vNow + 100, tranches: 3, interval: 1000, claimWindow: 3600,
+});
+must(vest.steps.length === 4, "approve + 3 creates");
+await send(payer, vest.steps[0]!);
+const vIds: Hex[] = [];
+for (const s of vest.steps.slice(1)) vIds.push((await send(payer, s)).logs.find((l) => l.address.toLowerCase() === dep.SettlementFactory.toLowerCase())!.topics[1] as Hex);
+const v0 = await fails(api("POST", `/agreements/${vIds[0]}/finalize`, { agreement: vest.tranches[0]!.agreement, from: payee.address }));
+must(v0.code === "CONDITIONS_UNMET", `tranche 1 before unlock: ${v0.code}`);
 
 // panel: 1 of 3 is not enough, 2 of 3 releases
 const panel = created.get("panel")!;
@@ -150,9 +172,9 @@ console.log("payer_or_arbiter: stranger attest ignored, arbiter attest -> releas
 // time_lock: only after unlockAt
 const tl = created.get("time_lock")!;
 must(!(await api<{ canFinalize: boolean }>("POST", `/agreements/${tl.id}/status`, { agreement: tl.agreement })).canFinalize, "time lock early");
-await pub.request({ method: "evm_increaseTime" as never, params: [40] as never });
+await pub.request({ method: "evm_increaseTime" as never, params: [100] as never });
 await pub.request({ method: "evm_mine" as never, params: [] as never });
-clock += 40;
+clock += 100;
 await send(payee, await api<Step>("POST", `/agreements/${tl.id}/finalize`, { agreement: tl.agreement, from: payee.address }));
 console.log("time_lock: refused before unlock, released after");
 const opt = created.get("optimistic")!;
@@ -195,6 +217,21 @@ const pa = await pub.readContract({ address: usdg, abi: Tok.abi, functionName: "
 const st = await api<{ closed: boolean; registryStatus: string }>("POST", `/agreements/${ae.id}/status`, { agreement: ae.agreement }).catch(() => undefined);
 console.log(`arbiter_escrow: tampered terms -> TERMS_MISMATCH, early refund -> NOT_EXPIRED, after deadline payer +${Number(pa - pb) / 1e6} USDG ${st?.registryStatus ?? ""}`);
 must(pa - pb === 100_000_000n, "refunded");
+// performance bond: default was confirmed early; now past dueAt it pays the payee. The unclaimed bond is not refundable yet.
+const bal = async (a: Address) => (await pub.readContract({ address: usdg, abi: Tok.abi, functionName: "balanceOf", args: [a] })) as bigint;
+const pBond = await bal(payee.address);
+await send(payee, await api<Step>("POST", `/agreements/${bond.id}/finalize`, { agreement: bond.agreement, from: payee.address }));
+must((await bal(payee.address)) - pBond === 100_000_000n, "bond paid out");
+const bRef = await fails(api("POST", `/agreements/${bondB}/refund`, { agreement: bb.agreement, from: payer.address }));
+must(bRef.code === "NOT_EXPIRED", `unclaimed bond refund inside the claim period: ${bRef.code}`);
+console.log("performance_bond: default confirmed before dueAt -> CONDITIONS_UNMET; after dueAt -> bond to payee; unclaimed bond refund -> NOT_EXPIRED until the claim period ends");
+// vesting: after +740s only the first tranche is unlocked
+const pv = await bal(payee.address);
+await send(payee, await api<Step>("POST", `/agreements/${vIds[0]}/finalize`, { agreement: vest.tranches[0]!.agreement, from: payee.address }));
+const v1 = await fails(api("POST", `/agreements/${vIds[1]}/finalize`, { agreement: vest.tranches[1]!.agreement, from: payee.address }));
+must(v1.code === "CONDITIONS_UNMET", `tranche 2 early: ${v1.code}`);
+must((await bal(payee.address)) - pv === 1_000_000n, "one tranche vested");
+console.log("vesting: 1 approve + 3 creates; tranche 1 refused before unlock, paid after (+1 USDG); tranche 2 still CONDITIONS_UNMET");
 // keeper: a fresh keeper indexes everything from chain data alone and acts on what is due
 const ms = created.get("milestone")!; // notBefore passed, attestor not yet confirmed
 await attest(a1, ms.id);
@@ -206,6 +243,7 @@ const kinds = Object.fromEntries(plan.actions.map((x) => [x.id, x.kind]));
 console.log(`keeper: tracked ${plan.tracked}, actionable ${plan.actions.length} (${plan.actions.map((x) => x.kind).join(", ")}), unrecoverable ${plan.unrecoverable.length}`);
 must(plan.unrecoverable.length === 0, "every agreement recoverable from chain data");
 must(kinds[dvp.id] === "refund", "keeper plans the expired refund");
+must(!kinds[bondB] && !kinds[vIds[1]!] && !kinds[vIds[2]!], "keeper leaves the open bond and unvested tranches alone");
 must(plan.actions.every((x) => !created.get("panel") || x.id !== created.get("panel")!.id), "closed agreements are not acted on");
 const kAcct = fresh();
 await wait(await W.sendTransaction({ to: kAcct.address, value: 10n ** 17n }));

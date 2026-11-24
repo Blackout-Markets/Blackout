@@ -32,7 +32,7 @@ import {
 } from "viem";
 
 import { WebhookError, type WebhookHub } from "./webhooks";
-import { AgreementError, agreementStatus, availableTemplates, prepareAgreement, prepareAttest, prepareCall, prepareObject, prepareTrigger, FEED_ABI, TEMPLATES, type AgreementContracts, type AgreementStruct } from "./agreements";
+import { AgreementError, agreementStatus, availableTemplates, prepareAgreement, prepareAttest, prepareVesting, prepareCall, prepareObject, prepareTrigger, FEED_ABI, TEMPLATES, type AgreementContracts, type AgreementStruct } from "./agreements";
 
 export * from "./monitor";
 export * from "./webhooks";
@@ -565,6 +565,16 @@ export function createApi(deps: ApiDeps): (req: Request) => Promise<Response> {
           const ct = await engineFor(c.chainId);
           const salt = keccak256(stringToHex(`${now()}:${Math.random()}:${JSON.stringify(c.body)}`));
           return prepareAgreement(c.body as never, ct, c.chainId, now(), deps.client(c.chainId), salt);
+        }),
+    ],
+    [
+      "POST",
+      "agreements/vesting",
+      async (c) =>
+        agreementCall(async () => {
+          const ct = await engineFor(c.chainId);
+          const salt = keccak256(stringToHex(`vesting:${now()}:${Math.random()}:${JSON.stringify(c.body)}`));
+          return prepareVesting(c.body as never, ct, c.chainId, now(), deps.client(c.chainId), salt);
         }),
     ],
     [

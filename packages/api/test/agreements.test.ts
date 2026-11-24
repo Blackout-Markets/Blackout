@@ -1,12 +1,39 @@
 import { decodeAbiParameters, getAddress, type Address, type Hex } from "viem";
 import { describe, expect, it } from "vitest";
-import { AgreementError, availableTemplates, compileCondition, hashAgreement, prepareAgreement, TEMPLATES, type AgreementContracts } from "../src/agreements";
+import { AgreementError, availableTemplates, compileCondition, hashAgreement, prepareAgreement, prepareVesting, TEMPLATES, type AgreementContracts } from "../src/agreements";
 
 const A = (n: number) => getAddress(`0x${n.toString(16).padStart(40, "0")}`);
 const C: AgreementContracts = { engine: A(1), factory: A(2), time: A(3), deadline: A(4), settlement: A(5), attestation: A(6), composite: A(7), objection: A(8), priceTrigger: A(0x10) };
 const NOW = 1_800_000_000;
 const SALT = `0x${"11".repeat(32)}` as Hex;
 const base = { payer: A(0xa), payee: A(0xb), asset: A(0xc), amount: "1000", deadline: NOW + 3600 };
+
+describe("performance bond and vesting", () => {
+  it("performance_bond = after dueAt AND arbiter confirms; dueAt before the deadline, arbiter not the payer", async () => {
+    const r = await prepareAgreement({ ...base, template: "performance_bond", params: { arbiter: A(0xd), dueAt: NOW + 600 } }, C, 46630, NOW, undefined, SALT);
+    expect(r.conditions).toEqual([
+      { type: "time_after", at: NOW + 600 },
+      { type: "attest", by: A(0xd) },
+    ]);
+    for (const params of [{ arbiter: A(0xd), dueAt: NOW + 3600 }, { arbiter: A(0xa), dueAt: NOW + 600 }, { arbiter: "nope", dueAt: NOW + 600 }])
+      await expect(prepareAgreement({ ...base, template: "performance_bond", params }, C, 46630, NOW, undefined, SALT)).rejects.toBeInstanceOf(AgreementError);
+  });
+
+  it("vesting splits into time-locked tranches with one approve of the total", async () => {
+    const v = await prepareVesting({ payer: A(0xa), payee: A(0xb), asset: A(0xc), amount: "1000", firstUnlock: NOW + 100, tranches: 3, interval: 1000 }, C, 46630, NOW, undefined, SALT);
+    expect(v.tranches.map((t) => [t.unlockAt, t.amount, t.agreement.deadline])).toEqual([
+      [NOW + 100, "333", NOW + 100 + 30 * 86400],
+      [NOW + 1100, "333", NOW + 1100 + 30 * 86400],
+      [NOW + 2100, "334", NOW + 2100 + 30 * 86400],
+    ]);
+    expect(v.steps.map((s) => s.to)).toEqual([A(0xc), C.engine, C.engine, C.engine]);
+    expect(new Set(v.tranches.map((t) => t.agreement.salt)).size).toBe(3);
+    expect(v.tranches.every((t) => t.termsHash === hashAgreement(t.agreement))).toBe(true);
+    const bad = { payer: A(0xa), payee: A(0xb), asset: A(0xc), amount: "1000", firstUnlock: NOW + 100, tranches: 3, interval: 1000 };
+    for (const x of [{ tranches: 0 }, { tranches: 25 }, { interval: 10 }, { firstUnlock: NOW - 1 }, { amount: "2" }, { claimWindow: 60 }])
+      await expect(prepareVesting({ ...bad, ...x }, C, 46630, NOW, undefined, SALT)).rejects.toBeInstanceOf(AgreementError);
+  });
+});
 
 describe("agreement templates", () => {
   it("every template compiles with valid params and produces approve + create", async () => {
@@ -20,6 +47,7 @@ describe("agreement templates", () => {
       time_lock: { unlockAt: NOW + 60 },
       optimistic: { objector: A(0xa), windowEnds: NOW + 600 },
       price_trigger: { feed: A(0xf), direction: 1, threshold: "30000000000", maxAge: 600 },
+      performance_bond: { arbiter: A(0xd), dueAt: NOW + 600 },
     };
     for (const t of TEMPLATES) {
       const r = await prepareAgreement({ ...base, template: t.id, params: params[t.id] }, C, 46630, NOW, undefined, SALT);

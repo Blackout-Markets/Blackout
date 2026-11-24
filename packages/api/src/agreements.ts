@@ -132,6 +132,27 @@ export const TEMPLATES: Template[] = [
     build: (p) => [{ type: "time_after", at: unix(p.unlockAt, "unlockAt") }],
   },
   {
+    id: "performance_bond",
+    needs: ["time", "attestation"],
+    title: "Performance bond",
+    about:
+      "The payer posts a bond for work it owes the payee. If a named arbiter confirms a default after the due date, the bond goes to the payee; otherwise it returns to the payer after the deadline (the end of the claim period).",
+    params: [
+      { name: "arbiter", type: "address", about: "who may confirm a default" },
+      { name: "dueAt", type: "unix", about: "when the work is due; no claim before this" },
+    ],
+    build: (p) => {
+      const dueAt = unix(p.dueAt, "dueAt");
+      if (typeof p.deadline === "number" && dueAt >= p.deadline) throw new AgreementError("dueAt must be before the deadline (the claim period ends at the deadline)");
+      const arbiter = addr(p.arbiter, "arbiter");
+      if (arbiter === p.payer) throw new AgreementError("the arbiter must not be the bonded payer");
+      return [
+        { type: "time_after", at: dueAt },
+        { type: "attest", by: arbiter },
+      ];
+    },
+  },
+  {
     id: "optimistic",
     needs: ["objection"],
     title: "Optimistic (unless objected)",
@@ -306,7 +327,7 @@ export async function prepareAgreement(input: AgreementInput, c: AgreementContra
   if (input.template) {
     template = TEMPLATES.find((t) => t.id === input.template);
     if (!template) throw new AgreementError(`unknown template ${input.template}; GET /agreements/templates`);
-    specs = template.build({ ...(input.params ?? {}), payer, createdAt: now });
+    specs = template.build({ ...(input.params ?? {}), payer, createdAt: now, deadline });
   } else if (Array.isArray(input.conditions) && input.conditions.length) specs = input.conditions;
   else throw new AgreementError("give a template or a conditions list");
   if (specs.length > 16) throw new AgreementError("at most 16 top-level conditions");
@@ -346,6 +367,50 @@ export async function prepareAgreement(input: AgreementInput, c: AgreementContra
     },
   ];
   return { template: template?.id, conditions: specs, agreement, termsHash: hashAgreement(agreement), engine: c.engine, steps };
+}
+
+export type VestingInput = Omit<AgreementInput, "template" | "conditions" | "params" | "deadline"> & {
+  firstUnlock: number;
+  tranches: number;
+  interval: number;
+  /** seconds after each unlock before an unclaimed tranche may be refunded to the payer (default 30 days) */
+  claimWindow?: number;
+};
+
+/**
+ * Vesting as a schedule of time locks: `tranches` agreements, tranche i unlocks at firstUnlock + i*interval and pays
+ * amount/tranches (the remainder on the last). One approve of the total, then one create per tranche. Not revocable:
+ * once created, the payer cannot claw back an unvested tranche before its own deadline.
+ */
+export async function prepareVesting(input: VestingInput, c: AgreementContracts, chainId: number, now: number, client?: PublicClient, salt?: Hex) {
+  const first = unix(input.firstUnlock, "firstUnlock");
+  const n = Number(input.tranches);
+  if (!Number.isInteger(n) || n < 1 || n > 24) throw new AgreementError("tranches must be 1..24");
+  const interval = Number(input.interval);
+  if (!Number.isInteger(interval) || interval < 60) throw new AgreementError("interval must be at least 60 seconds");
+  const window = input.claimWindow === undefined ? 30 * 86400 : Number(input.claimWindow);
+  if (!Number.isInteger(window) || window < 3600) throw new AgreementError("claimWindow must be at least 3600 seconds");
+  if (first <= now) throw new AgreementError("firstUnlock must be in the future");
+  if (!/^\d+$/.test(String(input.amount)) || BigInt(input.amount) < BigInt(n)) throw new AgreementError("amount must be a base-unit integer string of at least one unit per tranche");
+  const s = (input.salt ?? salt) as Hex | undefined;
+  if (!s || !/^0x[0-9a-fA-F]{64}$/.test(s)) throw new AgreementError("salt must be bytes32");
+  const total = BigInt(input.amount);
+  const each = total / BigInt(n);
+  const tranches = [];
+  for (let i = 0; i < n; i++) {
+    const unlockAt = first + i * interval;
+    const amount = i === n - 1 ? total - each * BigInt(n - 1) : each;
+    const r = await prepareAgreement(
+      { payer: input.payer, payee: input.payee, asset: input.asset, amount: amount.toString(), deadline: unlockAt + window, template: "time_lock", params: { unlockAt }, salt: keccak256(encodeAbiParameters([{ type: "bytes32" }, { type: "uint256" }], [s, BigInt(i)])) },
+      c,
+      chainId,
+      now,
+      i === 0 ? client : undefined,
+    );
+    tranches.push({ index: i, unlockAt, amount: amount.toString(), agreement: r.agreement, termsHash: r.termsHash, create: r.steps[1]! });
+  }
+  const approve: Prepared = { ...tranches[0]!.create, to: getAddress(input.asset), data: encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [c.engine, total] }), summary: `Allow AgreementEngine to take ${total} base units of ${getAddress(input.asset)} for ${n} vesting tranches.` };
+  return { engine: c.engine, total: total.toString(), tranches: tranches.map(({ create: _c, ...t }) => t), steps: [approve, ...tranches.map((t) => t.create)] };
 }
 
 /** Live state of one agreement: per-condition results plus what can be done now. */

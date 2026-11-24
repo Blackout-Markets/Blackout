@@ -53,11 +53,12 @@ MCP: `blackout_counter_quote`, `blackout_get_counters`, `blackout_revise_quote` 
 ## Agreements (AgreementEngine templates)
 | Method | Path | Notes |
 |---|---|---|
-| GET | /agreements/templates | `arbiter_escrow, delivery_vs_payment, milestone, panel, payer_or_arbiter, after_deal, time_lock, optimistic` with their params and `available` (all modules deployed on the chain) |
+| GET | /agreements/templates | `arbiter_escrow, delivery_vs_payment, milestone, panel, payer_or_arbiter, after_deal, time_lock, performance_bond, optimistic, price_trigger` with their params and `available` (all modules deployed on the chain) |
 | POST | /agreements | `{template, params} \| {conditions}` + `payer, payee, asset, amount, deadline` -> `{agreement, termsHash, steps:[approve, create]}`; asset and every module must be allowlisted in the factory |
 | POST | /agreements/:id/status | body `{agreement}` -> per-condition `met`, registry status, `canFinalize`, `canRefund`; wrong struct -> 409 `TERMS_MISMATCH` |
 | POST | /agreements/:id/attest | body `{from}` -> unsigned `AttestationCondition.attest(id)` |
 | POST | /agreements/:id/object | body `{from}` -> unsigned `ObjectionCondition.object(id)` |
+| POST | /agreements/vesting | body `{payer, payee, asset, amount, firstUnlock, tranches (1..24), interval (>=60 s), claimWindow? (>=3600 s, default 30 days)}` -> `{total, tranches[{unlockAt, amount, agreement, termsHash}], steps}`: one approve of the total, then one `create` per time-locked tranche (remainder on the last). Not revocable; an unclaimed tranche is refundable to the payer after unlockAt + claimWindow |
 | POST | /agreements/:id/trigger | body `{from, params, roundId?}` (params = the price condition's encoded params; roundId defaults to the feed's latest) -> unsigned `PriceTriggerCondition.trigger(id, params, roundId)`, which latches a fresh post-creation crossing; when the server has an RPC it simulates the call first and answers 409 `TRIGGER_NOT_MET` if that round would revert |
 | POST | /agreements/:id/finalize, /refund | body `{agreement, from}`; refused with 409 `CONDITIONS_UNMET` / `PAST_DEADLINE` / `NOT_EXPIRED` / `CLOSED` instead of a reverting tx |
 
