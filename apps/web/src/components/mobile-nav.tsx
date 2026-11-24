@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { NetworkSwitch } from "./network-switch";
 
 /** Below lg the header nav collapses into this menu. Closes on route change, outside tap and Escape. */
 export function MobileNav({ items, chainId }: { items: readonly (readonly [string, string])[]; chainId: number }) {
@@ -66,9 +65,10 @@ export function MobileNav({ items, chainId }: { items: readonly (readonly [strin
               </Link>
             );
           })}
-          <div className="mt-1 border-t border-line px-3 pb-1 pt-3">
-            <NetworkSwitch chainId={chainId} compact />
-          </div>
+          <p className="mt-1 flex items-center gap-2 border-t border-line px-3 pb-1 pt-3 font-mono text-[11px] text-fg-3">
+            <span aria-hidden className="h-[6px] w-[6px] rounded-full bg-celadon" />
+            Mainnet {chainId}
+          </p>
         </nav>
       )}
     </div>
