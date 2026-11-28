@@ -10,7 +10,7 @@ import {FlagVerifier} from "./ProofRegistry.t.sol";
 import {MockToken} from "./mocks/MockToken.sol";
 import {Test} from "forge-std/Test.sol";
 
-/// T4 acceptance (design notes §10): a proof-gated settlement must be impossible to finalize with an invalid
+/// T4 acceptance: a proof-gated settlement must be impossible to finalize with an invalid
 /// proof, an expired proof, a wrong settlement binding, a wrong policy, or a replayed proof. Each case also checks
 /// that funds stay escrowed and the status stays Funded. Real-proof versions live in ProofCircuits.t.sol
 /// (tampered statements, spent-note replay, credential expiry).

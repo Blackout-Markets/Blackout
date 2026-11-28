@@ -1,5 +1,5 @@
 /**
- * Signed webhooks (brief §11.6). Payloads carry ids and statuses only, never terms, sizes or prices.
+ * Signed webhooks. Payloads carry ids and statuses only, never terms, sizes or prices.
  *
  * Delivery: POST JSON `{ id, type, createdAt, chainId, data }` with headers
  *   blackout-webhook-id: <event id>          (stable across retries: receivers dedupe on it)

@@ -28,7 +28,7 @@ import {
 } from "./protocol";
 
 /**
- * Coordination relay (brief §21). It routes ciphertext and enforces the public rules: signatures, invitation
+ * Coordination relay. It routes ciphertext and enforces the public rules: signatures, invitation
  * lists, expiry and the RFQ state machine. It holds no keys and never sees size, limit or quote terms.
  * Storage is pluggable; the default is in-memory (a dev relay, wiped on restart).
  */

@@ -15,7 +15,7 @@ export const AgentAction = z.enum([
 ]);
 export type AgentAction = z.infer<typeof AgentAction>;
 
-/** Brief §11.1. allowWithdraw defaults to false and must be opted into explicitly. */
+/** allowWithdraw defaults to false and must be opted into explicitly. */
 export const AgentPolicy = z
   .object({
     owner: Address,

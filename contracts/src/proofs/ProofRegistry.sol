@@ -6,7 +6,7 @@ import {IExpiringVerifier} from "./EligibilityVerifier.sol";
 import {Ownable, Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step.sol";
 
 /// @title ProofRegistry
-/// @notice Canonical store of verified proofs (brief §10.1). A proof is checked once, here, against the verifier
+/// @notice Canonical store of verified proofs. A proof is checked once, here, against the verifier
 ///         bound to its proof type; afterwards conditions and receipts read a compact record instead of re-verifying.
 /// @dev Only `keccak256(publicInputs)` is stored. Raw public signals stay in calldata of the submit transaction.
 ///      `proofId = keccak256(proofType, publicSignalsHash)` is deterministic, so an agreement can commit in advance

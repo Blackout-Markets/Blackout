@@ -6,7 +6,7 @@ import {IPriceFeed} from "../interfaces/IPriceFeed.sol";
 import {ProofRegistry} from "./ProofRegistry.sol";
 
 /// @title PriceLimitCondition
-/// @notice Private price limit (brief §10.3, M4c prototype): "oracle price <= committed limit" (buy) or ">=" (sell)
+/// @notice Private price limit: "oracle price <= committed limit" (buy) or ">=" (sell)
 ///         without the limit ever appearing onchain. The agreement commits to
 ///         params = abi.encode(address feed, bytes32 commitment, uint8 side, bytes32 context, uint32 maxAge)
 ///         where commitment = Poseidon2(DOM_LIMIT, side, limit, context, salt) (circuits/price_limit).

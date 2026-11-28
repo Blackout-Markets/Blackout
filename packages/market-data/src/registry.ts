@@ -58,7 +58,7 @@ export function canonicalMarkets(): Market[] {
 
 export type Session = "market" | "extended" | "overnight";
 
-/** True only if the registry explicitly marks the session tradable. Unknown = not tradable (brief §26). */
+/** True only if the registry explicitly marks the session tradable. Unknown = not tradable. */
 export function isTradable(m: Market, session: Session, mode: "whole" | "fractional" = "whole"): boolean {
   return m.tradingCapabilities[session]?.[mode] === TRADABLE;
 }

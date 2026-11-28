@@ -135,7 +135,7 @@ describe("REST v1 + SDK", () => {
     await expect(b.receipts.get(`0x${"1".repeat(64)}`)).rejects.toBeInstanceOf(BlackoutApiError);
   });
 
-  it("agents/simulate: needs the owner's policy signature, then returns the §11.2 decision as a dry run", async () => {
+  it("agents/simulate: needs the owner's policy signature, then returns the policy decision as a dry run", async () => {
     const owner = privateKeyToAccount(generatePrivateKey());
     const agent = privateKeyToAccount(generatePrivateKey());
     const policy: AgentPolicy = {

@@ -5,7 +5,7 @@ import {SettlementFactory} from "../SettlementFactory.sol";
 import {ICondition} from "../interfaces/ICondition.sol";
 
 /// @title CompositeCondition
-/// @notice Boolean composition of condition modules (brief §10.3): AND, OR and THRESHOLD (k of n), nestable.
+/// @notice Boolean composition of condition modules: AND, OR and THRESHOLD (k of n), nestable.
 ///         params = abi.encode(Node) with Node = (uint8 op, uint8 k, Child[] children), Child = (module, params).
 ///         A child whose module is this contract is a nested node: its params are decoded and evaluated in-frame,
 ///         not through an external self-call.

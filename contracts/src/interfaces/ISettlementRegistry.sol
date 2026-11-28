@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.30;
 
-/// @notice Canonical lifecycle of every BLACKOUT settlement (brief §7.2, §7.4).
+/// @notice Canonical lifecycle of every BLACKOUT settlement.
 /// @dev Values are append-only: never reorder, other contracts and the indexer store them.
 enum Status {
     None,

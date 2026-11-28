@@ -1,5 +1,5 @@
 /**
- * @blackout/api — REST v1 (brief §11.4) as a framework-free Fetch handler: `(Request) => Promise<Response>`.
+ * @blackout/api — REST v1 as a framework-free Fetch handler: `(Request) => Promise<Response>`.
  * apps/web mounts it at /api/v1; the SDK tests call it in-process. Nothing here holds keys or moves funds:
  * every write is either an EIP-712 signed coordination request (verified by the relay) or returns an
  * unsigned transaction the caller signs with its own wallet.
@@ -55,7 +55,7 @@ export type ApiDeps = {
   receipt: (chainId: number, id: string) => Promise<ReceiptLookup>;
   now?: () => number;
   basePath?: string; // default "/api/v1"
-  /** Signed webhooks (§11.6). Without a hub, /webhooks answers 503. */
+  /** Signed webhooks. Without a hub, /webhooks answers 503. */
   webhooks?: WebhookHub;
   /** API keys: secret -> owner name. Sent as `x-api-key`. Required for /webhooks; when set, also for every write. */
   apiKeys?: Record<string, string>;

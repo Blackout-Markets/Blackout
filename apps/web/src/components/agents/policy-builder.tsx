@@ -17,7 +17,7 @@ export type PolicyMarket = { symbol: string; address: Address };
 type ChainId = 46630 | 4663 | 31337;
 type Props = { chainId: ChainId; markets: PolicyMarket[]; escrow?: Address; usd: { symbol: string; address: Address; decimals: number } };
 
-/** Actions an AgentAccount session can perform in v1 (brief §11.2). WITHDRAW is never offered. */
+/** Actions an AgentAccount session can perform in v1. WITHDRAW is never offered. */
 const ACTIONS: { id: AgentAction; label: string; onchain: boolean }[] = [
   { id: "CREATE_RFQ", label: "Open RFQs", onchain: false },
   { id: "QUOTE", label: "Quote", onchain: false },

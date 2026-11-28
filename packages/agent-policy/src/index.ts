@@ -1,5 +1,5 @@
 /**
- * @blackout/agent-policy — the offchain half of brief §11.2.
+ * @blackout/agent-policy — the offchain half of .
  *
  * Every agent action passes, in order: authentication → session valid → action allowed → market allowed →
  * amount within limit → contract allowlisted → proof requirements → execute. The first failing step is the
@@ -157,7 +157,7 @@ const USD_DECIMALS = 6;
 const usd = (s: string) => parseUnits(s, USD_DECIMALS);
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
-/** Run the §11.2 pipeline. Pure apart from signature recovery; never throws for a denial. */
+/** Run the policy pipeline. Pure apart from signature recovery; never throws for a denial. */
 export async function evaluate(
   policy: AgentPolicy,
   req: ActionRequest,
@@ -224,7 +224,7 @@ export async function evaluate(
 // ── decision log ──
 
 /**
- * Required log fields (brief §11.2): attempted action, decision, policy hash, denial reason, tx/intent link.
+ * Required log fields: attempted action, decision, policy hash, denial reason, tx/intent link.
  * Deliberately absent: market, notional, contract, proofs. The request digest lets the owner, who holds the
  * request, prove what was decided without the log revealing strategy.
  */

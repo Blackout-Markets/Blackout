@@ -32,7 +32,7 @@ export const localAnvil = defineChain({
 export const SUPPORTED_CHAINS = [robinhoodTestnet, robinhoodMainnet, localAnvil] as const;
 export type SupportedChainId = (typeof SUPPORTED_CHAINS)[number]["id"];
 
-/** Chain the app targets by default. Mainnet is never the default (brief §31). */
+/** Chain the app targets by default. Mainnet is never the default. */
 export const DEFAULT_CHAIN = robinhoodTestnet;
 
 /**

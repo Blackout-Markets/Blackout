@@ -3,7 +3,7 @@ import { z } from "zod";
 import { encodeAbiParameters, keccak256, toBytes, type Hex, type TypedDataDomain } from "viem";
 
 /**
- * Private Coordination wire protocol (brief §8.4, §8.5, §21).
+ * Private Coordination wire protocol.
  *
  * What is public to the relay: who opened an RFQ, which market and side, who was invited, when it expires,
  * and keccak commitments. What only the parties see: size, limit, and the full quote terms, which travel

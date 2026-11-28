@@ -8,7 +8,7 @@ import {ReentrancyGuardTransient} from "@openzeppelin/contracts/utils/Reentrancy
 import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
 
 /// @title AgentAccount
-/// @notice ERC-4337 smart account owned by a root key, with scoped session keys for agents (brief §11.1).
+/// @notice ERC-4337 smart account owned by a root key, with scoped session keys for agents.
 ///         An agent never holds the root key. It can only call (target, selector) pairs the owner granted, inside a
 ///         time window, moving at most `perCall` / `daily` of each granted token, and only to granted targets.
 ///         Native value is never allowed for sessions. There is no withdraw permission to grant: a session cannot

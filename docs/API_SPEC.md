@@ -118,7 +118,7 @@ Demo: anvil + DeployT1, then `DEMO_PRIVATE_KEY=0x… pnpm --filter @blackout/mcp
 - Token bucket per key (120/min) or per client IP without a key (30/min). Over the limit: `429 RATE_LIMITED`. Successful responses carry `x-ratelimit-remaining`.
 - Idempotency keys are scoped per API key owner.
 
-## Webhooks (M5d, brief 11.6)
+## Webhooks (M5d)
 
 | method | path | |
 |---|---|---|

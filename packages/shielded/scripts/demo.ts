@@ -1,5 +1,5 @@
 /**
- * T3 shielded demo against a live chain (brief §9, "testnet demo"):
+ * T3 shielded demo against a live chain:
  *   public deposit -> shielded balance -> private transfer -> spend protection -> withdrawal.
  *
  *   RPC_URL=http://127.0.0.1:8545 DEMO_PRIVATE_KEY=0x… [DEMO_AMOUNT=1|10|100] pnpm --filter @blackout/shielded demo

@@ -9,7 +9,7 @@ function short(a: string) {
 
 /**
  * EIP-6963 wallet picker. Lists every announced provider; falls back to a clear
- * "no wallet detected" state. Wrong network gets an explicit switch action (brief §29 UI cases).
+ * "no wallet detected" state. Wrong network gets an explicit switch action.
  */
 export function ConnectWallet({ target }: { target: 46630 | 4663 }) {
   const { address, chainId, status } = useAccount();

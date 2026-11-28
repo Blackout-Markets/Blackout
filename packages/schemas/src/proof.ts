@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { Address, Bytes32, UnixSeconds } from "./primitives";
 
-/** Brief §10.2 */
+/** Proof types. */
 export const ProofType = z.enum([
   "FUNDING",
   "OWNERSHIP",
@@ -14,10 +14,10 @@ export const ProofType = z.enum([
 ]);
 export type ProofType = z.infer<typeof ProofType>;
 
-/** UI states (brief §14 Proof Center). "VERIFIED" only after an actual verifier returned true. */
+/** UI states (Proof Center). "VERIFIED" only after an actual verifier returned true. */
 export const ProofStatus = z.enum(["PENDING", "GENERATING", "VERIFIED", "EXPIRED", "INVALID", "REVOKED"]);
 
-/** Brief §10.1 */
+/** Proof record. */
 export const ProofRecord = z.object({
   proofId: Bytes32,
   proofType: ProofType,
@@ -32,7 +32,7 @@ export const ProofRecord = z.object({
 });
 export type ProofRecord = z.infer<typeof ProofRecord>;
 
-/** Brief §10.4, see docs/RECEIPT_SPEC.md. Built only from chain data; never from a client claim. */
+/** See docs/RECEIPT_SPEC.md. Built only from chain data; never from a client claim. */
 export const VerifiedProof = z.object({
   /** Known label, or the raw registry type id when the type is not in the SDK's table. */
   type: z.union([ProofType, Bytes32]),

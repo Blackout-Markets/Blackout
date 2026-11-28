@@ -128,7 +128,7 @@ export function decryptNote(keys: ShieldedKeys, data: Hex, commitment: bigint): 
 }
 
 /**
- * Selective disclosure of one note (Auditor View, brief §9.6): the opening of a single commitment. Anyone can
+ * Selective disclosure of one note (Auditor View): the opening of a single commitment. Anyone can
  * check it against the on-chain NewCommitment event. It reveals nothing about other notes and grants no
  * spending power (the spend secret is not included).
  */

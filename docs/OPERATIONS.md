@@ -1,11 +1,11 @@
 # BLACKOUT operations: incident response, mainnet plan, launch checklist
 
-Brief §32 Phase 6. This page states what the contracts can and cannot do in an incident. It does not assume
+Phase 6. This page states what the contracts can and cannot do in an incident. It does not assume
 levers that do not exist.
 
 ## What the owner can actually do
 
-None of the contracts has a pause, an upgrade path or an admin withdraw (brief §7.2). Funds already in an escrow
+None of the contracts has a pause, an upgrade path or an admin withdraw. Funds already in an escrow
 or in the vault can only leave through the user paths: settle, refund after deadline, shielded withdraw. Every
 lever below stops new exposure. None of them moves or freezes user funds.
 
@@ -136,7 +136,7 @@ Preconditions:
 - [ ] API keys rotated (`BLACKOUT_API_KEYS`); no anvil or test key in any env
 - [x] SECURITY.md with a monitored security contact (blackouttt@proton.me)
 - [ ] External uptime probe on `/api/health` (no in-app status page) and user exit instructions (refund / withdraw) drafted
-- [ ] Privacy wording matches what shipped (ARCHITECTURE "Decisions": "BLACKOUT Mode" only with all of brief §15)
+- [ ] Privacy wording matches what shipped (ARCHITECTURE "Decisions": "BLACKOUT Mode" only with all of )
 
 ## On-chain monitor
 

@@ -4,7 +4,7 @@ pragma solidity 0.8.30;
 import {ICondition} from "../interfaces/ICondition.sol";
 import {ProofRegistry} from "./ProofRegistry.sol";
 
-/// @notice Proof-condition adapter (brief §10). Met when the registry holds a valid proof of the exact statement
+/// @notice Proof-condition adapter. Met when the registry holds a valid proof of the exact statement
 ///         the agreement committed to. params = abi.encode(bytes32 proofType, bytes32 publicSignalsHash)
 /// @dev Committing to (type, publicSignalsHash) rather than a free proofId keeps the statement in the agreement
 ///      terms: a proof of a different statement, or of the same signals under another type, never satisfies it.

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { Address, Bytes32, DecimalString, UnixSeconds } from "./primitives";
 import { ProofType } from "./proof";
 
-/** Brief §7.3 / §21 condition modules. Mirrors the on-chain condition adapters (M1). */
+/** Condition modules. Mirrors the on-chain condition adapters (M1). */
 export const TimeCondition = z.object({
   kind: z.literal("TIME"),
   op: z.enum(["GTE", "LTE"]),
@@ -13,7 +13,7 @@ export const OracleCondition = z.object({
   feed: Address,
   op: z.enum(["GTE", "LTE"]),
   value: DecimalString,
-  maxAgeSeconds: z.number().int().positive(), // brief §7 T1: no oracle result without freshness validation
+  maxAgeSeconds: z.number().int().positive(), // T1: no oracle result without freshness validation
 });
 export const ProofCondition = z.object({ kind: z.literal("PROOF"), proofType: ProofType, verifier: Address });
 export const AttestationCondition = z.object({ kind: z.literal("ATTESTATION"), attester: Address, schema: Bytes32 });
@@ -74,7 +74,7 @@ export const Agreement = z.object({
 });
 export type Agreement = z.infer<typeof Agreement>;
 
-/** Brief §7.2 escrow states — must match contracts/src enum order (checked in M1 bindings test). */
+/** Escrow states — must match contracts/src enum order (checked in M1 bindings test). */
 export const SettlementState = z.enum([
   "CREATED",
   "AWAITING_FUNDING",

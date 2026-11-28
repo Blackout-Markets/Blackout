@@ -1,5 +1,5 @@
 /**
- * @blackout/sdk — TypeScript client for BLACKOUT (brief §11.5).
+ * @blackout/sdk — TypeScript client for BLACKOUT.
  *
  *   const blackout = new Blackout({ baseUrl, chainId, signer, walletClient, publicClient });
  *   const nvda = await blackout.markets.get("NVDA");
@@ -298,7 +298,7 @@ export class Blackout {
 
   // ── agents ──
 
-  /** Signed webhooks (§11.6). Verify deliveries with `verifyWebhook` (re-exported here). */
+  /** Signed webhooks. Verify deliveries with `verifyWebhook` (re-exported here). */
   readonly webhooks = {
     /** Returns the subscription with its signing secret. The secret is only shown here; store it. */
     create: (url: string, events: WebhookEventType[]) => this.request<Subscription>("POST", "/webhooks", { body: { url, events } }),
@@ -314,7 +314,7 @@ export class Blackout {
         "GET",
         `/agents/${agent}/policy?account=${account}${token ? `&token=${token}` : ""}`,
       ),
-    /** Dry-run the §11.2 pipeline server-side. `sign` is the agent key; nothing is executed. */
+    /** Dry-run the policy pipeline server-side. `sign` is the agent key; nothing is executed. */
     simulate: async (args: {
       policy: AgentPolicy;
       policySignature: Hex;

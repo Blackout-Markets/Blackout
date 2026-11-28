@@ -303,7 +303,7 @@ contract CompositeConditionTest is Test {
         assertTrue(lcond.isMet(0, params));
     }
 
-    // ---------- brief §10.3 example, end to end ----------
+    // ---------- example, end to end ----------
 
     AgreementEngine engine;
     MockToken usdg;

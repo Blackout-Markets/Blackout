@@ -1,6 +1,6 @@
 # Agent policy spec (M5a)
 
-Brief §11.1–11.2. An agent acts for a user through a scoped session and never holds the root key.
+An agent acts for a user through a scoped session and never holds the root key.
 Two layers enforce the same policy. If the offchain engine is bypassed, the onchain account still caps the loss.
 
 ## Onchain: `AgentAccount` (contracts/src/agents/AgentAccount.sol)
@@ -21,7 +21,7 @@ Two layers enforce the same policy. If the offchain engine is bypassed, the onch
 ## Offchain: `@blackout/agent-policy`
 
 - `policyHash`: EIP-712 hash of `AgentPolicy` (domain "BLACKOUT Agent Policy" v1). The root signs it, and the onchain grant stores it.
-- `evaluate(policy, request, agentSig, state)` runs the §11.2 steps in order:
+- `evaluate(policy, request, agentSig, state)` runs the policy steps in order:
   authentication → session → action → market → amount → contract → proof → execute.
   It returns the first failing step with a reason (BAD_SIGNATURE, SESSION_*, ACTION_NOT_ALLOWED, WITHDRAW_FORBIDDEN, MARKET_NOT_ALLOWED, OVER_PER_TRADE, OVER_DAILY, TOO_MANY_OPEN_INTENTS, CONTRACT_NOT_ALLOWED, PROOF_REQUIRED).
   - Amounts are decimal strings with 6-decimal fixed point, never floats.

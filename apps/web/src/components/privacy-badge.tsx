@@ -1,7 +1,7 @@
 import { PRIVACY_MODE_LABEL, privacyModeAvailable, type PrivacyMode } from "@blackout/schemas";
 import { LIVE_CAPABILITIES } from "@/lib/capabilities";
 
-/** Renders a privacy-mode label only in the state the system can actually back (brief §15). */
+/** Renders a privacy-mode label only in the state the system can actually back. */
 export function PrivacyBadge({ mode, preview = false }: { mode: PrivacyMode; preview?: boolean }) {
   const live = privacyModeAvailable(mode, LIVE_CAPABILITIES);
   return (

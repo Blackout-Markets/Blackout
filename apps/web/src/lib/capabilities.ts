@@ -2,7 +2,7 @@ import type { Capability } from "@blackout/schemas";
 
 /**
  * Single source of truth for which privacy capabilities are ACTUALLY live.
- * Privacy-mode labels across the UI derive from this set (brief §3, §15: no fake privacy claims).
+ * Privacy-mode labels across the UI derive from this set.
  * Add a capability only when its milestone is shipped and verified on testnet.
  */
 export const LIVE_CAPABILITIES: ReadonlySet<Capability> = new Set<Capability>([]);

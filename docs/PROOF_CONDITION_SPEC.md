@@ -48,7 +48,7 @@ proof type, does not satisfy it. Funding and price-limit proofs are bound to a k
 (feed, commitment, side, context) through `bind`, because their root or oracle round is chosen after the agreement
 exists; `context` is how a proof is tied to a specific deal.
 
-## 5. Acceptance (brief §10, T4)
+## 5. Acceptance
 
 A proof-gated settlement cannot be finalized with any of the following. Each case leaves the funds escrowed and
 the status Funded. Tests: `contracts/test/T4Acceptance.t.sol` (mock verifier, every case) and

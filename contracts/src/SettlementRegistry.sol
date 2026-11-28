@@ -5,7 +5,7 @@ import {ISettlementRegistry, Status} from "./interfaces/ISettlementRegistry.sol"
 
 /// @title SettlementRegistry
 /// @notice Canonical status of every BLACKOUT settlement. Other agreements read it as a condition,
-///         which is what makes chained settlement possible (brief §7.4, flow D).
+///         which is what makes chained settlement possible.
 /// @dev Only the factory may register an id; afterwards only the module of record may move its status,
 ///      and only along the transition table below. Holds no funds and has no admin.
 contract SettlementRegistry is ISettlementRegistry {

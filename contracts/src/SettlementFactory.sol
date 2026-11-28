@@ -6,7 +6,7 @@ import {Ownable, Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step
 
 /// @title SettlementFactory
 /// @notice Entry point that assigns deterministic settlement ids, validates assets and condition modules,
-///         and emits the canonical creation event (brief §7.1).
+///         and emits the canonical creation event.
 /// @dev The owner (a Safe on mainnet) curates three lists: settlement modules, accepted assets and condition
 ///      modules. None of them gives the owner any path to escrowed funds: modules hold their own custody, and an
 ///      id's module of record is fixed in the registry at creation. Delisting only blocks NEW settlements.

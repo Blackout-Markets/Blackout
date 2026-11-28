@@ -6,7 +6,7 @@ import { randomBytes } from "@noble/hashes/utils";
 import { bytesToHex, concatBytes, hexToBytes, type Address, type Hex } from "viem";
 
 /**
- * Envelope encryption for Private Coordination (brief §8.5). No custom primitives:
+ * Envelope encryption for Private Coordination. No custom primitives:
  *   X25519 ECDH (RFC 7748) -> HKDF-SHA256 (RFC 5869) -> XChaCha20-Poly1305 AEAD,
  * all from the audited @noble libraries. One fresh ephemeral key per envelope, a random 24-byte
  * nonce, and associated data that binds the ciphertext to its public header (rfq, offer, parties,

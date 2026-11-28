@@ -60,7 +60,7 @@ The circuit proves:
 `ext_data_hash` binds recipient, amount, token and both note ciphertexts to the proof, and also the chain id and
 the vault address, so a proof cannot be front-run, redirected, or replayed against another deployment.
 
-## Operations (brief §9.5)
+## Operations
 
 | Operation | Inputs | `extAmount` | Public |
 | --- | --- | --- | --- |

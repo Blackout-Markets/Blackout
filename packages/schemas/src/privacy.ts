@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /**
- * Privacy modes (brief §15). The UI must label every surface with the mode that is
+ * Privacy modes. The UI must label every surface with the mode that is
  * ACTUALLY functional. "BLACKOUT" may only be shown once every component in
  * BLACKOUT_MODE_REQUIREMENTS is live — see `privacyModeAvailable`.
  */
@@ -43,6 +43,6 @@ export function privacyModeAvailable(mode: PrivacyMode, live: ReadonlySet<Capabi
   return PRIVACY_MODE_REQUIREMENTS[mode].every((c) => live.has(c));
 }
 
-/** Disclosure audiences (brief §9.6). There is deliberately no "master" audience. */
+/** Disclosure audiences. There is deliberately no "master" audience. */
 export const ViewAudience = z.enum(["OWNER", "COUNTERPARTY", "AUDITOR", "PUBLIC"]);
 export type ViewAudience = z.infer<typeof ViewAudience>;

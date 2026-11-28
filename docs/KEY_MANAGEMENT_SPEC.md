@@ -44,7 +44,7 @@ vault's deploy block and trial-decrypting each ciphertext. No server holds anyth
 
 If the wallet is lost, the shielded funds are lost. There is no recovery key, by design.
 
-## Local note store (brief §9.7)
+## Local note store
 
 `ShieldedWallet.exportEncrypted()` seals the owned notes (leaf index, asset, amount, blinding) to the wallet's own
 viewing key with the same X25519 / XChaCha20-Poly1305 envelope, associated data `"blackout/note-store/v1"`. The blob
@@ -53,7 +53,7 @@ re-derived from the wallet signature.
 
 The BLACKOUT backend never receives note secrets, spend secrets or viewing keys in plaintext.
 
-## Disclosure (brief §9.6)
+## Disclosure
 
 | View | Who | How |
 | --- | --- | --- |

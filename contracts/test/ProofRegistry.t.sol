@@ -239,7 +239,7 @@ contract ProofRegistryTest is Test {
         reg.registerProofType(T_TRANSACT, IVerifier(prover)); // EOA
     }
 
-    // ---------- settlement refuses until the proof is valid (brief acceptance) ----------
+    // ---------- settlement refuses until the proof is valid ----------
 
     function test_agreementGatedByProof() public {
         SettlementFactory factory = new SettlementFactory(owner);

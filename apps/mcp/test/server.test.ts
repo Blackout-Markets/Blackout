@@ -30,7 +30,7 @@ const connect = async () => {
   return c;
 };
 
-it("exposes the brief tools; money movers are not read-only", async () => {
+it("exposes the v1 tools; money movers are not read-only", async () => {
   const c = await connect();
   const tools = (await c.listTools()).tools;
   const names = tools.map((t) => t.name);

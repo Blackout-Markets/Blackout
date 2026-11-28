@@ -4,7 +4,7 @@ Status: M0 to M5 shipped; M4 complete (proof registry, circuits, composite condi
 
 ## Layers and milestones
 
-| Layer (brief)                     | Milestone | Where                                   | State   |
+| Layer                             | Milestone | Where                                   | State   |
 |-----------------------------------|-----------|-----------------------------------------|---------|
 | Foundation: monorepo, design, wallet | M0     | apps/web, packages/*                    | live    |
 | T1 Settlement core                | M1        | contracts/src (Factory, Escrow, Agreement, Registry) | live |
@@ -22,10 +22,10 @@ Status: M0 to M5 shipped; M4 complete (proof registry, circuits, composite condi
 - Market registry: built from Robinhood's canonical asset list, keyed by (chainId, address).
   `findBySymbol` exists only as a display convenience.
 - Privacy wording: "Private Coordination" until M3 ships real ZK. "Shielded" only after an onchain verifier exists.
-  "BLACKOUT Mode" only when every element in brief §15 is functional.
-- Database: SQLite for local and dev; schema kept portable to Postgres (brief §19).
+  "BLACKOUT Mode" only when every privacy element is functional.
+- Database: SQLite for local and dev; schema kept portable to Postgres.
 - Contracts: solc 0.8.30, EVM target cancun. OpenZeppelin is pinned to the v5.7.0 tag. No upgradeable proxies for escrow.
-  No admin withdraw path (brief §7.2).
+  No admin withdraw path.
 - Proofs (M4a): ProofRegistry verifies once against the verifier bound to a proof type and stores only
   keccak256(publicInputs). proofId = keccak256(proofType, publicSignalsHash), so an agreement commits to the exact
   statement up front via ProofCondition params (proofType, publicSignalsHash). A type's verifier is fixed forever;

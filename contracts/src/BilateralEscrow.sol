@@ -14,7 +14,7 @@ import {SignatureChecker} from "@openzeppelin/contracts/utils/cryptography/Signa
 /// @title BilateralEscrow
 /// @notice Two-sided escrow for a Stock Token ↔ USDG (or any allowlisted ERC-20 pair) trade. The second deposit
 ///         settles both legs in the same transaction; past the deadline, anyone can return each deposit to its owner
-///         (brief §7.2, flows A and B).
+///.
 /// @dev Storage keeps only a commitment to the terms. Every call re-supplies the terms and is checked against it,
 ///      so state is minimal and events carry no plaintext. Note that calldata is public: T1 is transparent
 ///      settlement. Privacy of terms arrives with T2/T3.

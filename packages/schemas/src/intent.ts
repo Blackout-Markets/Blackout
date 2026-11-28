@@ -4,7 +4,7 @@ import { PrivacyMode } from "./privacy";
 import { ProofType } from "./proof";
 
 /**
- * Brief §8.3. Public shape of a Shielded Intent. Size and price appear ONLY as commitments;
+ * Public shape of a Shielded Intent. Size and price appear ONLY as commitments;
  * plaintext lives client-side (or encrypted for an explicit recipient).
  */
 export const IntentStatus = z.enum(["OPEN", "MATCHED", "EXPIRED", "CANCELLED"]);
@@ -28,7 +28,7 @@ export const PrivateIntent = z
   .strict(); // strict: an accidental plaintext `size`/`price` field fails validation instead of leaking.
 export type PrivateIntent = z.infer<typeof PrivateIntent>;
 
-/** Brief §8.4 RFQ lifecycle. */
+/** RFQ lifecycle. */
 export const RfqStatus = z.enum([
   "DRAFT",
   "OPEN",
@@ -62,7 +62,7 @@ export const RFQ = z
   .strict();
 export type RFQ = z.infer<typeof RFQ>;
 
-/** Brief §21 encrypted quote envelope. The relay stores this; it never sees plaintext. */
+/** Encrypted quote envelope. The relay stores this; it never sees plaintext. */
 export const EncryptedQuote = z
   .object({
     quoteId: Bytes32,

@@ -7,7 +7,7 @@ export const SessionCapability = z.object({
   fractional: z.string().optional(),
 });
 
-/** Brief §8.1. A market is identified by (chainId, tokenAddress) — never by ticker alone. */
+/** A market is identified by (chainId, tokenAddress) — never by ticker alone. */
 export const Market = z.object({
   chainId: ChainId,
   symbol: z.string().min(1),
@@ -32,7 +32,7 @@ export const Market = z.object({
 });
 export type Market = z.infer<typeof Market>;
 
-/** Brief §8.2 reference price. */
+/** Reference price. */
 export const ReferencePrice = z.object({
   chainId: ChainId,
   tokenAddress: Address,

@@ -80,7 +80,7 @@ Circuit `circuits/price_limit`. Public inputs `[commitment, side, price, context
 - A reverting leaf counts as false, so OR/THRESHOLD branches survive one source being down. Evaluation short-circuits.
 - `explain(id, params)` returns the top-level result plus a bitmap of which children hold, for UIs and receipts.
 - `DeadlineCondition(notAfter)` added for "A before T" branches.
-- Brief §10.3 example (AND of funding, eligibility, authorization, price limit, deadline) is test_briefExampleSettlesOnlyWhenAllHold in contracts/test/CompositeCondition.t.sol.
+- Composite example (AND of funding, eligibility, authorization, price limit, deadline) is test_briefExampleSettlesOnlyWhenAllHold in contracts/test/CompositeCondition.t.sol.
 
 ## Cost (local, M-series laptop, bb.js 6.0.0)
 

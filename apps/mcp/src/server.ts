@@ -1,8 +1,8 @@
 /**
- * BLACKOUT MCP server (brief §11.3). The model chooses tools; it never chooses raw transactions.
+ * BLACKOUT MCP server. The model chooses tools; it never chooses raw transactions.
  * Every state-changing tool:
  *   1. validates its input with a schema and the trade against the accepted RFQ (deterministic checks),
- *   2. runs the owner-signed policy through the §11.2 engine (@blackout/agent-policy),
+ *   2. runs the owner-signed policy through the policy engine (@blackout/agent-policy),
  *   3. simulates, and returns a human-readable risk summary,
  *   4. only then signs: coordination messages with the agent key, money movement only through
  *      AgentAccount.executeAsSession — the agent key never holds or approves funds itself.
@@ -52,7 +52,7 @@ const ACCOUNT_ABI = parseAbi([
   "function remainingToday(address agent, address token) view returns (uint256 perCall, uint256 daily)",
 ]);
 
-/** Tools named in §11.3 that v1 does not offer; they answer with a reason instead of being silently absent. */
+/** Tools planned that v1 does not offer; they answer with a reason instead of being silently absent. */
 const NOT_IN_V1: Record<string, string> = {
   blackout_get_price: "no price oracle in v1; quotes are the price discovery (get_quotes)",
   blackout_create_private_intent: "public/private intents are not in v1; use blackout_create_rfq",
@@ -108,7 +108,7 @@ export function createBlackoutMcp(ctx: McpContext): McpServer {
     return spent;
   };
 
-  /** §11.2 engine on the owner-signed policy. Throws Denied with the first failing step. */
+  /** Policy engine on the owner-signed policy. Throws Denied with the first failing step. */
   const gate = async (action: AgentAction, f: { market?: Address; contract?: Address; notional?: bigint }, idem: string) => {
     const openIntents = [...myRfqs.keys()].length - accepted.size;
     const req: ActionRequest = {

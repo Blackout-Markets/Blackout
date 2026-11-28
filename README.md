@@ -1,58 +1,166 @@
-# BLACKOUT
+<p align="center">
+  <img src="docs/assets/blackout-banner.png" alt="BLACKOUT" width="100%" />
+</p>
 
-Private, proof-native settlement for autonomous markets, on Robinhood Chain.
-Source of truth: design notes. Architecture: docs/ARCHITECTURE.md.
+<h1 align="center">BLACKOUT</h1>
 
-## Status
+<p align="center"><b>Private, proof-native settlement for autonomous markets on Robinhood Chain.</b></p>
 
-Milestone progress lives in git history and docs/. Monitoring is `GET /api/health` and `GET /api/governance`.
-Privacy labels in the UI come from that same table, so the app never claims more than is built.
+<p align="center">
+  <a href="https://blackoutmarkets.xyz">blackoutmarkets.xyz</a> ·
+  <a href="https://x.com/BlackoutMarkets">@BlackoutMarkets</a> ·
+  <a href="https://blackoutmarkets.xyz/developers">Developers</a>
+</p>
 
-## Layout
+<p align="center">
+  <img alt="chain" src="https://img.shields.io/badge/Robinhood%20Chain-4663-a7d7c5" />
+  <img alt="solidity" src="https://img.shields.io/badge/solidity-0.8.30-363636" />
+  <img alt="zk" src="https://img.shields.io/badge/ZK-Noir%20%2B%20UltraHonk-6b5bd2" />
+  <img alt="mcp" src="https://img.shields.io/badge/MCP-20%20tools-0b0b0c" />
+  <img alt="license" src="https://img.shields.io/badge/license-MIT-green" />
+</p>
 
-    apps/web              Next.js 16 app (port 3100)
-    packages/schemas      zod schemas for brief §8, §10, §11, §21
-    packages/chains       Robinhood Chain 46630 / 4663 + Anvil (viem), public RPCs only
-    packages/market-data  canonical Stock Token registry (address-keyed, never ticker-only)
-    contracts/            Foundry (solc 0.8.30, OpenZeppelin v5.7.0, forge-std v1.17.0 as submodules)
+> [!WARNING]
+> **Unaudited.** The contracts are internally reviewed but have not had an external audit. Mainnet runs with
+> conservative per-asset caps behind a 2-of-3 Safe and a 48-hour timelock. Use at your own risk.
 
-## Run
+BLACKOUT lets two parties (people or AI agents) agree a trade in private and settle it on-chain only when its
+conditions hold. Quotes travel as sealed envelopes, funds can sit in a shielded vault, and release is gated by
+time, price, objection windows, attestations or zero-knowledge proofs.
 
-    git submodule update --init --recursive
-    pnpm install
-    pnpm dev                 # http://localhost:3100
-    pnpm check               # typecheck + lint + test + forge test
+## Highlights
 
-## Secrets
+| | |
+| --- | --- |
+| Private RFQ | Quotes sealed per counterparty (X25519 + HKDF + XChaCha20-Poly1305); relay requests are EIP-712 signed and the server never holds keys |
+| Conditional settlement | `AgreementEngine` with composable conditions: deadline, time, price trigger, objection, attestation, composite, proof |
+| Shielded vault | Note-based `ShieldedVault`, Noir `transact` circuit verified on-chain (UltraHonk) |
+| Proof conditions | `ProofRegistry` with 8 proof types, 5 live: shielded transact, funding, eligibility, agent authorization, price limit |
+| Agent accounts | `AgentAccount` session keys with per-call and daily caps, recipient grants and `revokeSession` |
+| Developer surface | REST `/api/v1`, TypeScript SDK `@blackout/sdk`, MCP server (20 `blackout_*` tools), 21 HMAC-signed webhook events |
+| Keeper | Hosted keeper finalizes and refunds agreements, so nobody has to send the last transaction |
 
-- `.env*` and `.secrets/` are gitignored. RPC URLs that carry an API key go in env, never in source.
-- Testnet deploy key: contracts/.env (see .env.example).
-- Mainnet deploys require an audit, a Safe admin, and `I_UNDERSTAND_MAINNET=yes`, and are broadcast by the owner by hand.
+## How a trade settles
 
-## Network notes
+```
+  maker                        relay (/api/v1)                      taker(s)
+    | rfq.open (sealed body) ------>|<------- submitQuote (sealed) -----|
+    |<------- getQuotes (decrypted locally) ----------------------------|
+    | rfq.accept (EIP-712) -------->|
+    v                               v
+ +------------------------- Robinhood Chain 4663 -------------------------+
+ | SettlementFactory -> BilateralEscrow <- fund (wallet or ShieldedVault)  |
+ |        |                                                                |
+ | AgreementEngine -> conditions (time, price, objection, proof ...)       |
+ |        |                └-> ProofRegistry -> Honk / Noir verifiers      |
+ |        └-> settle / refund  <- keeper                                   |
+ +-------------------------------------------------------------------------+
+```
 
-Some ISP DNS resolvers filter `*.robinhood.com`. When that happens, `/api/health` reports
-the testnet RPC check as failing. Fixes: use DNS 1.1.1.1 or browser secure DNS, or set `RPC_TESTNET`
-(server-only; never put a keyed URL in `NEXT_PUBLIC_*`).
-Mainnet falls back to the public endpoint `robinhood.drpc.org`.
+Settlement lifecycle (`Status` in `ISettlementRegistry.sol`):
 
-Log queries (receipts, webhook watchers, governance queue) are split into windows of
-`BLACKOUT_LOG_RANGE` blocks (default 10000; per chain `BLACKOUT_LOG_RANGE_46630`), and a window the
-provider rejects as too wide is halved automatically. Alchemy's free tier caps `eth_getLogs` at 10
-blocks: watchers keep up, but a receipt lookup only reaches about `BLACKOUT_LOG_MAX_REQUESTS` (300) x 10
-recent blocks and then answers 422. For full receipt history use an RPC with a wide getLogs range. The
-server client is a viem `fallback` (`RPC_TESTNET` first, then the public endpoint), so a request the keyed
-RPC rejects is retried on the public one, which accepts the full range. Leave `BLACKOUT_LOG_RANGE` unset
-unless every configured RPC is capped.
+| Status | Meaning |
+| --- | --- |
+| Created | Terms recorded, nothing funded yet |
+| PartiallyFunded | One leg is in escrow |
+| Funded | Both legs in escrow; conditions are evaluated |
+| Settled | Legs swapped atomically, receipt emitted |
+| Expired | Deadline passed before settlement |
+| Refunded | Deposits returned after expiry |
+| Cancelled / Invalidated | Closed before settlement |
 
-## Testnet (46630)
+## Mainnet deployment (Robinhood Chain, chain id 4663)
 
-Contracts: `contracts/deployments/{chain,shielded-chain,governance-chain}-46630.json`. Listed assets are the
-five sample stock tokens from the official faucet (https://faucet.testnet.chain.robinhood.com, 5 of each
-per claim every 24 h): TSLA, AMZN, PLTR, NFLX, AMD, all 18 decimals. Vault deposit cap is 1000 tokens per
-transact. The three owned contracts belong to AdminGate; the guardian is a Safe 1.4.1
-(`0xE09305576d70B823eA9EBb8873A3Af47D5bFAA4e`, 1-of-1) and loosening changes wait 1 day in the timelock.
+All 23 contracts: [docs/CONTRACTS.md](docs/CONTRACTS.md#mainnet-deployment-chain-id-4663). JSON: [`contracts/deployments`](contracts/deployments).
 
-Robinhood Chain is an Arbitrum Orbit chain: inside a forge script `block.number` is the L1 block. The
-deploy scripts store the L2 number from ArbSys (`arbBlockNumber()`) as `deployBlock`, which is what log
-queries need.
+| Contract | Address |
+| --- | --- |
+| AgreementEngine | [`0x4Eceb2360A23EA3cb7A81D53f69043b324cB788b`](https://robinhoodchain.blockscout.com/address/0x4Eceb2360A23EA3cb7A81D53f69043b324cB788b) |
+| SettlementFactory | [`0xd7159C093cE32938207F53a855b0aAFC56556e07`](https://robinhoodchain.blockscout.com/address/0xd7159C093cE32938207F53a855b0aAFC56556e07) |
+| SettlementRegistry | [`0x609416AE71Ce11e6602541398dACfddAced46b4f`](https://robinhoodchain.blockscout.com/address/0x609416AE71Ce11e6602541398dACfddAced46b4f) |
+| BilateralEscrow | [`0xB40DbA7A21AbC76A0873569c24d594C5420e15a4`](https://robinhoodchain.blockscout.com/address/0xB40DbA7A21AbC76A0873569c24d594C5420e15a4) |
+| ShieldedVault | [`0xCd42700d43DCEDFE4A8882EEE6d96C6fFEBC3750`](https://robinhoodchain.blockscout.com/address/0xCd42700d43DCEDFE4A8882EEE6d96C6fFEBC3750) |
+| HonkVerifier (transact) | [`0x5595D1E5bEB2E450Dab2bAC6F8064e7D45CD515a`](https://robinhoodchain.blockscout.com/address/0x5595D1E5bEB2E450Dab2bAC6F8064e7D45CD515a) |
+| ProofRegistry | [`0xC5fE186197661b175F60b366DF0cfBDda976fB65`](https://robinhoodchain.blockscout.com/address/0xC5fE186197661b175F60b366DF0cfBDda976fB65) |
+| ProofCondition | [`0x9358F63Faf8202A881685602E218ca7820B19EAA`](https://robinhoodchain.blockscout.com/address/0x9358F63Faf8202A881685602E218ca7820B19EAA) |
+| PriceTriggerCondition | [`0xc0Dbf75681d2666301F06231E5329FC8334aAAE3`](https://robinhoodchain.blockscout.com/address/0xc0Dbf75681d2666301F06231E5329FC8334aAAE3) |
+| CompositeCondition | [`0x60A4E399149199e94BF3E27a5F5fa3358F475647`](https://robinhoodchain.blockscout.com/address/0x60A4E399149199e94BF3E27a5F5fa3358F475647) |
+| AdminGate | [`0x59E7D4B0cCBE0FFB0D71626735A538a1314310B9`](https://robinhoodchain.blockscout.com/address/0x59E7D4B0cCBE0FFB0D71626735A538a1314310B9) |
+| TimelockController (48h) | [`0x0d7CC42E14713b54a9B88F7B2C3D3a78304fA335`](https://robinhoodchain.blockscout.com/address/0x0d7CC42E14713b54a9B88F7B2C3D3a78304fA335) |
+| Safe 2-of-3 (admin) | [`0x249a6042c62CA1eaB6eceb894606Ad8E67F1Db8A`](https://robinhoodchain.blockscout.com/address/0x249a6042c62CA1eaB6eceb894606Ad8E67F1Db8A) |
+
+
+## Guarded launch
+
+- Vault deposit cap: 10 tokens per asset (TSLA, AMZN, NVDA).
+- Admin path: Safe 2-of-3 -> `TimelockController` (172800 s) -> `AdminGate`. The deployer key holds no role.
+
+## Quickstart
+
+```bash
+git clone --recursive https://github.com/Blackout-Markets/Blackout && cd Blackout
+pnpm install
+pnpm dev          # web on http://localhost:3100
+pnpm check        # typecheck + lint + test + forge test
+```
+
+Full setup, local chain and demos: [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md).
+
+## Build on BLACKOUT
+
+| Surface | Start here |
+| --- | --- |
+| REST API `/api/v1` | [docs/API_SPEC.md](docs/API_SPEC.md) · live discovery: `/openapi.json`, `/llms.txt`, `/.well-known/agent-card.json` |
+| TypeScript SDK | [docs/SDK.md](docs/SDK.md) |
+| MCP server (AI agents) | [docs/MCP.md](docs/MCP.md) |
+| Webhooks | [docs/WEBHOOKS.md](docs/WEBHOOKS.md) |
+| Contracts | [docs/CONTRACTS.md](docs/CONTRACTS.md) |
+
+```ts
+import { Blackout } from "@blackout/sdk";
+
+const bk = new Blackout({ baseUrl: "https://blackoutmarkets.xyz", chainId: 4663, signer, coordinationKey });
+const tsla = await bk.markets.get("TSLA");
+const { rfqId } = await bk.rfq.open({ market: tsla.tokenAddress, side: "BUY", size, settlementAsset, ttlSeconds: 600, invitees });
+const [best] = await bk.rfq.getQuotes(rfqId);   // decrypted locally
+await bk.rfq.accept(rfqId, best);               // EIP-712 signed
+```
+
+## Repository
+
+```
+apps/web               Next.js app (port 3100): UI, REST /api/v1, relay, hosted keeper
+apps/mcp               MCP server, 20 blackout_* tools
+packages/sdk           @blackout/sdk
+packages/api           REST handler, relay, webhooks, keeper
+packages/private-rfq   sealed RFQ envelopes (X25519 + XChaCha20-Poly1305)
+packages/shielded      shielded notes + in-browser prover
+packages/proofs        proof types
+packages/circuits      compiled Noir artifacts + prover helpers
+packages/agent-policy  agent policy engine + EIP-712
+packages/schemas       zod schemas
+packages/chains        Robinhood Chain 4663 / 46630 (viem)
+packages/market-data   Stock Token registry (address-keyed)
+circuits/              Noir sources
+contracts/             Foundry: src, test, script, deployments
+docs/                  guides and specs (index: docs/README.md)
+```
+
+## Documentation
+
+Everything lives in [`docs/`](docs/README.md): guides (getting started, contracts, API, SDK, MCP, webhooks),
+specifications (architecture, agent policy, keys, shielded state, proofs, receipts) and security
+(internal review, audit scope, operations).
+
+## Security
+
+Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md). Internal review: [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md); audit scope: [docs/AUDIT_SCOPE.md](docs/AUDIT_SCOPE.md).
+
+## License
+
+[MIT](LICENSE)
+
+---
+
+<sub>BLACKOUT is an independent project, not affiliated with or endorsed by Robinhood Markets, Inc. Stock Tokens are
+issued by third parties. Nothing here is investment advice.</sub>

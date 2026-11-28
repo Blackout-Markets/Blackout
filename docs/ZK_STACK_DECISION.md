@@ -57,7 +57,7 @@ Numbers for these were not measured in this repo; the comparison is on propertie
 | Audit surface | Noir compiler, bb prover/verifier, generated verifier | circom compiler, snarkjs, ceremony | halo2 crates and verifier generator |
 
 Halo 2 was not chosen: the Zcash lineage is attractive, but EVM verification and tooling are materially worse for
-this project (brief §9.4 forbids choosing it for branding).
+this project (forbids choosing it for branding).
 
 ## Open items for the security review
 

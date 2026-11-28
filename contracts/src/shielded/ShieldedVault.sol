@@ -10,7 +10,7 @@ import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol
 import {ReentrancyGuardTransient} from "@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol";
 
 /// @title ShieldedVault
-/// @notice Multi-asset shielded pool (brief §9.5). Public ERC-20 in, private notes inside, public ERC-20 out.
+/// @notice Multi-asset shielded pool. Public ERC-20 in, private notes inside, public ERC-20 out.
 ///         Every state change is one `transact` carrying an UltraHonk proof of the `circuits/transact` statement:
 ///         notes exist under a known root, the caller knows their spend secret, nullifiers are correctly derived,
 ///         and value is conserved. The vault then appends the two new commitments at the next free pair itself.

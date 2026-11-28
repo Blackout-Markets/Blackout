@@ -10,7 +10,7 @@ import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol
 import {ReentrancyGuardTransient} from "@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol";
 
 /// @title AgreementEngine
-/// @notice Conditional payments built from composable condition modules (brief §7.3, flows C and D).
+/// @notice Conditional payments built from composable condition modules.
 ///         The payer locks value at creation. Before the deadline anyone may finalize once every condition holds,
 ///         which pays the payee. After the deadline, anyone may return the value to the payer.
 /// @dev Conditions are external modules allowlisted in the factory. They are read with STATICCALL; a reverting

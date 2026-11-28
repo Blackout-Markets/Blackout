@@ -53,7 +53,7 @@ type Agreement = {
 };
 
 /**
- * Build the receipt for a settled settlement from chain data only (brief §10.4, docs/RECEIPT_SPEC.md).
+ * Build the receipt for a settled settlement from chain data only.
  *
  * 1. Find the module's SettlementReceipt log for `settlementId` (escrow or agreement engine).
  * 2. Recompute the event's receiptHash from (id, termsHash, chainId, block timestamp).

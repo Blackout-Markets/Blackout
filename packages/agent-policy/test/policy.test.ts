@@ -41,13 +41,13 @@ const run = async (patch: Partial<ActionRequest>, st = state, signer = agent) =>
   return evaluate(policy, r, await signer.signMessage({ message: { raw: requestDigest(r) } }), st);
 };
 
-describe("policy engine (§11.2)", () => {
+describe("policy engine", () => {
   it("allows an in-policy action", async () => {
     const d = await run({});
     expect(d).toMatchObject({ allowed: true, step: "execute", policyHash: policyHash(policy) });
   });
 
-  it("denies at the first failing step, in brief order", async () => {
+  it("denies at the first failing step, in pipeline order", async () => {
     expect((await run({}, state, other)).reason).toBe("BAD_SIGNATURE");
     expect((await run({}, { ...state, revoked: true })).reason).toBe("SESSION_REVOKED");
     expect((await run({ at: 999 })).reason).toBe("SESSION_NOT_STARTED");
