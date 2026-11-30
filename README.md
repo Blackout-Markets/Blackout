@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/blackout-banner.png" alt="BLACKOUT" width="100%" />
+  <img src="docs/assets/blackout-logo.png" alt="BLACKOUT" width="96" height="96" />
 </p>
 
 <h1 align="center">BLACKOUT</h1>
@@ -19,10 +19,6 @@
   <img alt="mcp" src="https://img.shields.io/badge/MCP-20%20tools-0b0b0c" />
   <img alt="license" src="https://img.shields.io/badge/license-MIT-green" />
 </p>
-
-> [!WARNING]
-> **Unaudited.** The contracts are internally reviewed but have not had an external audit. Mainnet runs with
-> conservative per-asset caps behind a 2-of-3 Safe and a 48-hour timelock. Use at your own risk.
 
 BLACKOUT lets two parties (people or AI agents) agree a trade in private and settle it on-chain only when its
 conditions hold. Quotes travel as sealed envelopes, funds can sit in a shielded vault, and release is gated by
