@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { getAddress } from "viem";
 import { appChain, chainLabel } from "@/lib/chain";
-import { AgentProof } from "@/components/agents/agent-proof";
+import { AgentProof, ShieldedAgentProof } from "@/components/agents/agent-proof";
 import { PolicyBuilder } from "@/components/agents/policy-builder";
 import { MARKETS } from "@/lib/markets";
 import { receiptContracts } from "@/lib/server/receipts";
@@ -28,6 +28,7 @@ export default async function Page() {
 
       <PolicyBuilder chainId={chainId} markets={markets} escrow={escrow} usd={USDG} />
       <AgentProof />
+      <ShieldedAgentProof />
     </main>
   );
 }

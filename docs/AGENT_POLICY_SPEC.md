@@ -60,4 +60,6 @@ MCP: `blackout_shielded_balance` (read-only) and `blackout_shielded_move` (`to_a
 
 Run it locally with real proofs: deploy the vault with `LOCAL_TEST_TOKEN=yes`, then `RPC_URL=… DEMO_PRIVATE_KEY=… pnpm --filter @blackout/shielded agent-demo`. The run checks owner deposit, the allowance, an agent payout to the AgentAccount, refusals for a stranger recipient and the daily cap, that a rogue agent cannot spend the owner's notes, and the return to the owner on expiry. It needs no contract change, so nothing goes through Safe or the timelock.
 
+The same run on mainnet 4663 (TSLA, unit 1e13, `DEMO_CONFIRM=4663`, `DEMO_RECOVERY` for the throwaway keys, `DEMO_SEED_TXS` because public RPCs cap `eth_getLogs`) passed every step, then cleaned up: all TSLA went back to the deployer. Results: `contracts/deployments/agent-shielded-proof-4663.json`, shown on the Agents page.
+
 Limits: the caps in step 3 run in the agent's process. A rogue agent that skips them is still bounded by the allowance in step 2, but not by the caps. Keep allowances small and top them up as needed.

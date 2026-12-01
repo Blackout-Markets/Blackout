@@ -1,0 +1,57 @@
+{
+  "chainId": 4663,
+  "generatedAt": "2026-12-01T19:16:00.109Z",
+  "vault": "0xCd42700d43DCEDFE4A8882EEE6d96C6fFEBC3750",
+  "token": "0x322F0929c4625eD5bAd873c95208D54E1c003b2d",
+  "unit": "10000000000000",
+  "agentAccount": "0x62987ab1667028f8c6333a1e8b199f7aeb00bbd1",
+  "passed": true,
+  "steps": [
+    {
+      "step": "1 owner deposits 100",
+      "result": "ok",
+      "tx": "0x812eee79f419aa2c6381572c00468885a910580402a823d6d104d2d2f911d50a"
+    },
+    {
+      "step": "2 owner funds agent allowance 50 (private)",
+      "result": "ok",
+      "tx": "0x866dc30a585e683a171cb1432d61ad640618ac80533236cf54c4c83bb3a3721e"
+    },
+    {
+      "step": "3 agent withdraws 30 to AgentAccount",
+      "result": "ok",
+      "tx": "0xdec2444c39072c4a01c51ac3b49bfacb5a783ec06de2433f143254adf4285b00"
+    },
+    {
+      "step": "4 agent withdraws 10 to a stranger",
+      "result": "refused RecipientNotAllowed"
+    },
+    {
+      "step": "5 agent withdraws 15 more (daily 40)",
+      "result": "refused OverDaily"
+    },
+    {
+      "step": "6 rogue agent spends owner's note",
+      "result": "no valid proof"
+    },
+    {
+      "step": "7 rogue agent worst case",
+      "result": "bounded by 200000000000000 of 500000000000000"
+    },
+    {
+      "step": "8 expired: agent auto-returns 200000000000000 to owner",
+      "result": "ok",
+      "tx": "0x882242793549a47a897d943abc4174dd14dc716a8fc168f9612bc1126970e0a9"
+    },
+    {
+      "step": "cleanup: owner withdraws shielded rest",
+      "result": "ok",
+      "tx": "0x0e666d22472979c45044a25bc68a73a076dbfd444bd60f7dff8ea1358575b507"
+    },
+    {
+      "step": "cleanup: owner pulls payout from AgentAccount",
+      "result": "ok",
+      "tx": "0x17d3cb506814f5d8b6d41ec357a0dcb3288ec5e6c5000b9b2820f73443cd7af2"
+    }
+  ]
+}
