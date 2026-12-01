@@ -5,3 +5,4 @@ export * from "./tx";
 export * from "./wallet";
 export * from "./abi";
 export * from "./resync";
+export * from "./agent";

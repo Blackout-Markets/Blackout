@@ -14,7 +14,8 @@
     "circuits:build": "bash scripts/build-circuit.sh",
     "sync-abi": "tsx scripts/sync-abi.ts",
     "fixtures": "tsx scripts/fixtures.ts",
-    "demo": "tsx scripts/demo.ts"
+    "demo": "tsx scripts/demo.ts",
+    "agent-demo": "tsx scripts/agent-demo.ts"
   },
   "dependencies": {
     "@aztec-foundation/bb.js": "6.0.0",

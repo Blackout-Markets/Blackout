@@ -42,3 +42,22 @@ Two layers enforce the same policy. If the offchain engine is bypassed, the onch
 - Market and open-intent limits are offchain only. The account sees calls, not markets.
 - The demo uses the direct path (agent EOA pays gas). The 4337 validation is tested in forge without a bundler or EntryPoint deployment.
 - Spend is counted at approve time, not at settlement. A refunded deal does not give back daily budget.
+
+## Onchain proof run
+
+`pnpm --filter @blackout/agent-policy proof` deploys a fresh AgentAccount, grants an agent key a small TSLA allowance and sends every case straight to `executeAsSession`, with no API or policy engine in between. On mainnet 4663 all 14 checks passed: two in-limit approves landed, and OverPerCall, RecipientNotGranted, CallNotAllowed, OverDaily and SessionInactive (after `revokeSession`) are contract reverts recorded onchain. Funds were returned. Results: `contracts/deployments/agent-proof-4663.json`, shown on the Agents page.
+
+## Shielded agent
+
+AgentAccount limits do not cover the shielded vault. `ShieldedVault.transact` is permissionless and the payout recipient is bound only by the proof, so anyone holding a note's spend key can withdraw it anywhere. A grant on the account cannot stop that, so the bound is the note itself:
+
+1. The agent gets its own random shielded keys. It never holds the owner's keys.
+2. The owner privately transfers an allowance note to the agent's shielded address. Even if the agent or its host is compromised, the most it can lose onchain is that allowance.
+3. `ShieldedAgent.plan` (`@blackout/shielded`) checks every spend before a proof is generated: the asset, payout only to owner-listed addresses (normally the AgentAccount, which then funds escrow under its normal session limits), per-call and daily caps, and expiry. Change goes back to the agent. Returning funds to the owner is always allowed.
+4. Once the grant expires, `autoAction` privately returns the rest to the owner.
+
+MCP: `blackout_shielded_balance` (read-only) and `blackout_shielded_move` (`to_account` or `return_to_owner`, with `dryRun` and `idempotencyKey`). Both are enabled only when the host passes `shielded` in `McpContext`.
+
+Run it locally with real proofs: deploy the vault with `LOCAL_TEST_TOKEN=yes`, then `RPC_URL=… DEMO_PRIVATE_KEY=… pnpm --filter @blackout/shielded agent-demo`. The run checks owner deposit, the allowance, an agent payout to the AgentAccount, refusals for a stranger recipient and the daily cap, that a rogue agent cannot spend the owner's notes, and the return to the owner on expiry. It needs no contract change, so nothing goes through Safe or the timelock.
+
+Limits: the caps in step 3 run in the agent's process. A rogue agent that skips them is still bounded by the allowance in step 2, but not by the caps. Keep allowances small and top them up as needed.

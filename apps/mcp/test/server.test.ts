@@ -5,11 +5,13 @@ import { randomCoordinationKey } from "@blackout/private-rfq";
 import { AgentPolicy } from "@blackout/schemas";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { expect, it } from "vitest";
-import { createBlackoutMcp } from "../src/server";
+import { addressOf, initHash, randomShieldedKeys, ShieldedAgent, type ShieldedWallet } from "@blackout/shielded";
+import { createBlackoutMcp, type McpContext } from "../src/server";
 
 const agent = privateKeyToAccount(generatePrivateKey());
-const connect = async () => {
+const connect = async (shielded?: McpContext["shielded"]) => {
   const server = createBlackoutMcp({
+    shielded,
     sdk: new Blackout({ baseUrl: "http://x", chainId: 31337, fetch: async () => new Response("{}", { status: 500 }) }),
     agent,
     agentWallet: {} as never,
@@ -54,4 +56,31 @@ it("rejects malformed input before anything runs", async () => {
 it("policy denial comes back as a structured error", async () => {
   const r = (await (await connect()).callTool({ name: "blackout_simulate_action", arguments: { action: "WITHDRAW" } })) as { structuredContent?: { allowed: boolean } };
   expect(r.structuredContent, JSON.stringify(r)).toMatchObject({ allowed: false });
+});
+
+it("shielded tools: pay out to the AgentAccount within caps, refuse strangers and over-cap, no keys of the owner", async () => {
+  await initHash();
+  const token = agent.address;
+  const sa = new ShieldedAgent(randomShieldedKeys(), {
+    asset: token, withdrawTo: [agent.address], owner: addressOf(randomShieldedKeys()), perCall: 40n, daily: 50n, validUntil: 2 ** 40,
+  });
+  let bal = 100n;
+  const sent: unknown[] = [];
+  const wallet = () => ({ balance: () => bal, select: () => [{ note: { asset: BigInt(token), amount: bal, owner: 0n, blinding: 1n }, leafIndex: 0 }] }) as unknown as ShieldedWallet;
+  const c = await connect({ agent: sa, sync: async () => wallet(), send: async (p) => (sent.push(p), (bal += p.extAmount), `0x${"ab".repeat(32)}`) });
+  type R = { isError?: boolean; structuredContent?: Record<string, unknown> };
+  const move = (args: Record<string, unknown>) => c.callTool({ name: "blackout_shielded_move", arguments: args }) as Promise<R>;
+  expect(((await c.callTool({ name: "blackout_shielded_balance", arguments: {} })) as R).structuredContent).toMatchObject({ balance: "100", daily: "50" });
+  expect((await move({ kind: "to_account", amount: "30", dryRun: true })).structuredContent).toMatchObject({ dryRun: true });
+  expect(sent).toHaveLength(0);
+  expect((await move({ kind: "to_account", amount: "30" })).structuredContent).toMatchObject({ hash: expect.any(String) });
+  expect((await move({ kind: "to_account", amount: "5", recipient: "0x000000000000000000000000000000000000dEaD" })).structuredContent).toMatchObject({ reason: "RecipientNotAllowed" });
+  expect((await move({ kind: "to_account", amount: "25" })).structuredContent).toMatchObject({ reason: "OverDaily" });
+  expect((await move({ kind: "return_to_owner", amount: "70" })).structuredContent).toMatchObject({ hash: expect.any(String) });
+  expect(sent).toHaveLength(2);
+});
+
+it("shielded tools explain when no allowance is configured", async () => {
+  const r = (await (await connect()).callTool({ name: "blackout_shielded_balance", arguments: {} })) as { structuredContent?: { error: string } };
+  expect(r.structuredContent?.error).toBe("NOT_CONFIGURED");
 });

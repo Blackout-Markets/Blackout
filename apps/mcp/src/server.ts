@@ -6,6 +6,8 @@
  *   3. simulates, and returns a human-readable risk summary,
  *   4. only then signs: coordination messages with the agent key, money movement only through
  *      AgentAccount.executeAsSession — the agent key never holds or approves funds itself.
+ *      Exception: the optional shielded allowance (blackout_shielded_*), bounded by the note the owner sent to the
+ *      agent's own shielded keys and by the owner's shielded policy (@blackout/shielded ShieldedAgent).
  * `dryRun: true` stops after step 3. `idempotencyKey` replays the first result for the same key.
  */
 import { evaluate, policyHash, requestDigest, type ActionRequest, type AgentAction } from "@blackout/agent-policy";
@@ -13,6 +15,7 @@ import { hashTerms, type CoordinationKeyPair, type EscrowTerms, type QuoteBody, 
 import type { AgreementStruct, PreparedTx } from "@blackout/api";
 import { Blackout, BlackoutApiError } from "@blackout/sdk";
 import type { AgentPolicy } from "@blackout/schemas";
+import type { ShieldedAgent, ShieldedAgentPlan, ShieldedWallet } from "@blackout/shielded";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
   encodeFunctionData,
@@ -44,6 +47,17 @@ export type McpContext = {
   /** Settlement asset treated as USD 1:1 (e.g. USDG). */
   usd: { address: Address; decimals: number };
   now?: () => number;
+  /**
+   * Optional shielded allowance. The agent holds its OWN shielded keys and only the note allowance the owner sent
+   * to it, so the on-chain worst case is that allowance. `agent.plan` applies the owner's shielded policy (asset,
+   * payout addresses, per-call/daily caps, expiry) before any proof is generated; the host proves and sends.
+   */
+  shielded?: {
+    agent: ShieldedAgent;
+    sync: () => Promise<ShieldedWallet>;
+    /** prove `plan` and send ShieldedVault.transact from the agent's gas key; returns the tx hash */
+    send: (plan: ShieldedAgentPlan) => Promise<Hex>;
+  };
 };
 
 const ACCOUNT_ABI = parseAbi([
@@ -491,6 +505,71 @@ export function createBlackoutMcp(ctx: McpContext): McpServer {
 
   tool("blackout_fund_settlement", "Fund this agent's side of an accepted RFQ's escrow from the AgentAccount (approve + fund via session).", { rfqId: B32, ...writeOpts }, settle("fund"));
   tool("blackout_refund", "After the deadline, return deposits of an accepted RFQ's escrow.", { rfqId: B32, ...writeOpts }, settle("refund"));
+
+  const shieldedSpend = (s: Parameters<ShieldedAgent["plan"]>[1], dryRun: boolean) => async () => {
+    const sh = ctx.shielded;
+    if (!sh) throw new Denied("NOT_CONFIGURED", "no shielded allowance was given to this agent");
+    const at = now();
+    let plan: ShieldedAgentPlan;
+    try {
+      plan = sh.agent.plan(await sh.sync(), s, at);
+    } catch (e) {
+      const reason = (e as { reason?: string }).reason;
+      if (reason) throw new Denied("POLICY_DENIED", `shielded policy denied ${s.kind}: ${reason}`, { reason });
+      throw e;
+    }
+    const wouldDo = s.kind === "return" ? `privately return ${s.amount} to the owner` : `pay ${s.amount} out of the vault to ${s.recipient}`;
+    if (dryRun) return ok({ dryRun: true, wouldDo, inputs: plan.inputs.length });
+    const hash = await sh.send(plan);
+    sh.agent.record(s, at);
+    return ok({ hash, did: wouldDo });
+  };
+
+  tool(
+    "blackout_shielded_balance",
+    "This agent's shielded allowance: balance, today's spend against the owner's caps, payout addresses and expiry.",
+    {},
+    async () => {
+      const sh = ctx.shielded;
+      if (!sh) return err("NOT_CONFIGURED", "no shielded allowance was given to this agent");
+      const p = sh.agent.policy;
+      const d = Math.floor(now() / 86400);
+      const spentToday = sh.agent.ledger.day === d ? sh.agent.ledger.spent : 0n;
+      return ok({
+        asset: p.asset,
+        balance: (await sh.sync()).balance(BigInt(p.asset)).toString(),
+        perCall: p.perCall.toString(),
+        daily: p.daily.toString(),
+        spentToday: spentToday.toString(),
+        payoutTo: p.withdrawTo,
+        validUntil: p.validUntil,
+        expired: now() > p.validUntil,
+      });
+    },
+    true,
+  );
+
+  tool(
+    "blackout_shielded_move",
+    "Move from the shielded allowance: 'to_account' pays out to an owner-listed address (default the AgentAccount, e.g. to fund an escrow); 'return_to_owner' privately sends funds back to the owner. Amounts are base units.",
+    {
+      kind: z.enum(["to_account", "return_to_owner"]),
+      amount: z.string().regex(/^\d+$/, "base units, integer string"),
+      recipient: z.string().regex(/^0x[0-9a-fA-F]{40}$/).optional().describe("payout address; must be on the owner's list (default: the AgentAccount)"),
+      ...writeOpts,
+    },
+    (a) =>
+      once(
+        a.idempotencyKey,
+        a.dryRun,
+        shieldedSpend(
+          a.kind === "return_to_owner"
+            ? { kind: "return", amount: BigInt(a.amount) }
+            : { kind: "withdraw", amount: BigInt(a.amount), recipient: getAddress(a.recipient ?? ctx.account) },
+          a.dryRun,
+        ),
+      ),
+  );
 
   for (const [name, why] of Object.entries(NOT_IN_V1)) tool(name, `Not available in v1: ${why}.`, {}, async () => err("NOT_IN_V1", why), true);
 
