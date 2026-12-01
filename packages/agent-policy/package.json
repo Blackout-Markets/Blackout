@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit -p .",
     "lint": "tsc --noEmit -p .",
     "test": "vitest run",
-    "demo": "tsx scripts/demo.ts"
+    "demo": "tsx scripts/demo.ts",
+    "proof": "tsx scripts/proof.ts"
   },
   "dependencies": {
     "@blackout/schemas": "workspace:*",

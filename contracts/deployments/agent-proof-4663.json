@@ -1,0 +1,116 @@
+{
+  "chainId": 4663,
+  "generatedAt": "2026-12-01T18:27:19.642Z",
+  "agentAccount": "0x62987ab1667028f8c6333a1e8b199f7aeb00bbd1",
+  "owner": "0x84811fa225461c24285E16F331Ec942ac9a1C199",
+  "agent": "0x0539749c29a1ab3C5f224014627746f7b86E74ba",
+  "token": "0x322F0929c4625eD5bAd873c95208D54E1c003b2d",
+  "spender": "0xB40DbA7A21AbC76A0873569c24d594C5420e15a4",
+  "caps": {
+    "perCall": "400000000000000",
+    "daily": "700000000000000"
+  },
+  "bypass": "every agent call was sent directly to AgentAccount.executeAsSession; no API, MCP or policy engine involved",
+  "passed": 14,
+  "total": 14,
+  "steps": [
+    {
+      "step": "deploy AgentAccount (owner = root)",
+      "expect": "success",
+      "result": "success",
+      "tx": "0x9c4d39ee489dea74f48ccb0985621966088338386cdb23778f04a3e95d906761",
+      "gasUsed": "2469318"
+    },
+    {
+      "step": "fund account with 1000000000000000 base units",
+      "expect": "success",
+      "result": "success",
+      "tx": "0x7a289adc50d186cd96a1409fbfc1d0ba581f1e1aa6cc674684385949b167e645",
+      "gasUsed": "73421"
+    },
+    {
+      "step": "send agent key gas money",
+      "expect": "success",
+      "result": "success",
+      "tx": "0x8cf2db1141ab12f18de76b7cfe30cea7831d4089c07955a28ea63c7a07619259",
+      "gasUsed": "21369"
+    },
+    {
+      "step": "grantSession approve only, caps 400000000000000/700000000000000",
+      "expect": "success",
+      "result": "success",
+      "tx": "0x4765247914c8112f5deb767bb84e3e86083dbf772f7e3e5064480424bdd280ef",
+      "gasUsed": "212258"
+    },
+    {
+      "step": "1 approve 300000000000000 to granted spender",
+      "expect": "success",
+      "result": "success",
+      "tx": "0x128ab16d7c0ed94259164d9a2b8fa593f97f6a4a2259b6240cca2081400bb80c",
+      "gasUsed": "91032"
+    },
+    {
+      "step": "2 approve 500000000000000 (> per-call 400000000000000)",
+      "expect": "OverPerCall",
+      "result": "OverPerCall",
+      "tx": "0xddcfb477aa53b1a801ee8a84f34b6d1161bda90b8ee25f2835a80bd49d826e5f",
+      "gasUsed": "40024"
+    },
+    {
+      "step": "3 approve to a spender not granted",
+      "expect": "RecipientNotGranted",
+      "result": "RecipientNotGranted",
+      "tx": "0x79d48adcc9e94bc2dde45808d27687f8ade0659ac80a530c167b0bd602c44636",
+      "gasUsed": "37741"
+    },
+    {
+      "step": "4 transfer tokens out (selector not granted)",
+      "expect": "CallNotAllowed",
+      "result": "CallNotAllowed",
+      "tx": "0x25e1277d13a5762903f27c2d4b2f9087f5d2ca793536adea203c7d16dc90c3b5",
+      "gasUsed": "32326"
+    },
+    {
+      "step": "5 approve 400000000000000 (fills daily 700000000000000)",
+      "expect": "success",
+      "result": "success",
+      "tx": "0xc564dd27f515b7a865ea61e7a091e5874651db38d9e2a6ddef431ffe4687db8e",
+      "gasUsed": "74023"
+    },
+    {
+      "step": "6 approve 100000000000000 more (past daily cap)",
+      "expect": "OverDaily",
+      "result": "OverDaily",
+      "tx": "0x85af3856971794e2c8ce4257ae85eb9f58170688239e4759cf3f4f10b7df12b3",
+      "gasUsed": "40626"
+    },
+    {
+      "step": "root revokeSession",
+      "expect": "success",
+      "result": "success",
+      "tx": "0xf34a3f629e8e1354da5eabc29416b7a629412141da1e057ce0200d6998f34210",
+      "gasUsed": "29618"
+    },
+    {
+      "step": "7 approve 100000000000000 after revoke",
+      "expect": "SessionInactive",
+      "result": "SessionInactive",
+      "tx": "0xa5a487a0dd53bcedc4ce51fdc7b62a8f73337bd2795092c337b97e0ceaf1c6cb",
+      "gasUsed": "29496"
+    },
+    {
+      "step": "root resets allowance to 0",
+      "expect": "success",
+      "result": "success",
+      "tx": "0xec874b08cdb889c53b4588fd9de3d87e9a0b59756ef8aea0e0745fd54a367824",
+      "gasUsed": "47752"
+    },
+    {
+      "step": "root takes tokens back",
+      "expect": "success",
+      "result": "success",
+      "tx": "0x2801cc8ec4d84be65ca22706c58368bf24b43cefaf967f2d3115a89a2aae117a",
+      "gasUsed": "79004"
+    }
+  ]
+}
