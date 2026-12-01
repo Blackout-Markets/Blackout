@@ -1,0 +1,8 @@
+# Default gitleaks rules, plus one allowlist: deployment records hold only public chain data
+# (contract addresses, tx hashes), e.g. "token": "0x322F…" trips generic-api-key.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "public onchain deployment records"
+paths = ['''^contracts/deployments/[^/]+\.json$''']
