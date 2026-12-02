@@ -63,7 +63,7 @@ export default function Home() {
           <section className="border-t border-line py-28">
             <div className="mb-12 grid grid-cols-1 items-center gap-6 lg:grid-cols-[1fr_1.25fr]">
               <div>
-                <span className="label">Act III · move your cursor out</span>
+                <span className="label">Act III · the agent stays inside</span>
                 <h2 className="serif mt-4 text-[clamp(2.6rem,4.6vw,4.4rem)]">
                   The shadow has rules.
                 </h2>

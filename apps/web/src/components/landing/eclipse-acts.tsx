@@ -19,14 +19,17 @@ const VOID = "#030405";
 function Tilt({
   children,
   k = 0.25,
+  fit = 5,
 }: {
   children: React.ReactNode;
   k?: number;
+  fit?: number;
 }) {
   const g = useRef<THREE.Group>(null);
-  const { pointer } = useThree();
+  const { pointer, viewport } = useThree();
   useFrame((_, dt) => {
     if (!g.current) return;
+    g.current.scale.setScalar(Math.min(1, viewport.width / fit));
     g.current.rotation.y = damp(g.current.rotation.y, pointer.x * k, 3, dt);
     g.current.rotation.x = damp(
       g.current.rotation.x,
@@ -152,7 +155,7 @@ function Cage() {
     }
   });
   return (
-    <Tilt k={0.18}>
+    <Tilt k={0.18} fit={4.4}>
       <lineSegments geometry={geo}>
         <lineBasicMaterial
           ref={edges}
