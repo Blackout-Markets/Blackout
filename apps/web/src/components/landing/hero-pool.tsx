@@ -18,7 +18,6 @@ export function HeroPool() {
           <span className="label flex items-center gap-2">
             <span className="pulse-signal h-1.5 w-1.5 rounded-full bg-celadon" /> Live · Robinhood Chain 4663
           </span>
-          <span className="label">Hover to black out · drag to spin · click to seal</span>
         </div>
         <div className="max-w-[40rem]">
           <h1 className="display text-[clamp(3.6rem,7.6vw,8rem)]">

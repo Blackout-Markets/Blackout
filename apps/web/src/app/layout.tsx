@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { IBM_Plex_Mono, IBM_Plex_Sans, Instrument_Sans } from "next/font/google";
+import { Bodoni_Moda, IBM_Plex_Mono, IBM_Plex_Sans, Instrument_Sans } from "next/font/google";
 import { Providers } from "./providers";
 import "./globals.css";
 import { SmoothScroll } from "@/components/smooth-scroll";
@@ -13,6 +13,8 @@ const display = Instrument_Sans({
   style: ["normal", "italic"],
 });
 
+const serif = Bodoni_Moda({ variable: "--font-bodoni", subsets: ["latin"], weight: ["400", "500"], style: ["normal", "italic"] });
+
 export const metadata: Metadata = {
   title: { default: "BLACKOUT · Private, Proof-Native Settlement", template: "%s · BLACKOUT" },
   description: "Private, proof-native settlement for autonomous markets on Robinhood Chain.",
@@ -20,7 +22,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${sans.variable} ${mono.variable} ${display.variable} h-full antialiased`}>
+    <html lang="en" className={`${sans.variable} ${mono.variable} ${display.variable} ${serif.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col">
         <SmoothScroll />
         <Providers>{children}</Providers>

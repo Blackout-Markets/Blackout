@@ -161,3 +161,60 @@ body {
 @media (prefers-reduced-motion: reduce) {
   [class*="animation:"] { animation: none !important; }
 }
+
+/* ── Eclipse landing ── */
+.serif {
+  font-family: var(--font-bodoni), "Bodoni Moda", Georgia, serif;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 0.98;
+}
+.void {
+  background:
+    radial-gradient(1px 1px at 12% 18%, rgb(236 235 229 / 0.35), transparent 60%),
+    radial-gradient(1px 1px at 72% 34%, rgb(236 235 229 / 0.25), transparent 60%),
+    radial-gradient(1px 1px at 38% 76%, rgb(236 235 229 / 0.3), transparent 60%),
+    radial-gradient(1px 1px at 88% 82%, rgb(167 215 197 / 0.3), transparent 60%),
+    radial-gradient(1px 1px at 56% 8%, rgb(236 235 229 / 0.2), transparent 60%),
+    #030405;
+}
+.btn-pearl {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  height: 2.9rem;
+  padding: 0 1.4rem;
+  background: #f5f3ef;
+  color: #030405;
+  font-family: var(--font-plex-mono), ui-monospace, monospace;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+  transition: background 0.25s, box-shadow 0.25s;
+}
+.btn-pearl:hover { background: var(--color-celadon); box-shadow: 0 0 24px rgb(167 215 197 / 0.4); }
+.btn-void {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  height: 2.9rem;
+  padding: 0 1.4rem;
+  border: 1px solid rgb(192 199 206 / 0.22);
+  color: var(--color-fg);
+  font-family: var(--font-plex-mono), ui-monospace, monospace;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  transition: border-color 0.25s, color 0.25s;
+}
+.btn-void:hover { border-color: var(--color-celadon); color: var(--color-celadon); }
+@keyframes diamond {
+  0%, 55% { opacity: 0; transform: scale(0.4); }
+  70% { opacity: 1; transform: scale(1.15); }
+  100% { opacity: 0; transform: scale(0.6); }
+}
+.diamond { animation: diamond 6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .diamond { animation: none; opacity: 0.8; }
+}

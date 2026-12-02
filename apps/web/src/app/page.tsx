@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { HeroPool } from "@/components/landing/hero-pool";
+import { EclipseScene } from "@/components/landing/eclipse-scene";
 import { SealConsole } from "@/components/landing/seal-console";
 import { SiteHeader } from "@/components/site-header";
 import { HowItGoesDark } from "@/components/landing/how-it-goes-dark";
@@ -8,37 +8,37 @@ import { PolicyGate } from "@/components/landing/policy-gate";
 import { DeployedContracts } from "@/components/landing/deployed-contracts";
 import { SiteFooter } from "@/components/site-footer";
 
-const FACTS = [
-  ["4663", "Mainnet live"],
-  [String(MARKETS.length), "Stock Tokens"],
-  ["ZK", "UltraHonk proofs"],
-  ["0 bps", "Protocol fee"],
-] as const;
-
 export default function Home() {
   return (
     <>
-      <SiteHeader />
+      <SiteHeader minimal />
       <main className="flex-1">
-        <section className="px-3 pt-3 lg:px-4 lg:pt-4">
-          <HeroPool />
+        <section className="void relative h-svh min-h-[760px] overflow-hidden">
+          <EclipseScene className="absolute inset-0" />
+          <div className="pointer-events-none relative z-10 mx-auto flex h-full max-w-[1440px] flex-col justify-end px-6 pb-20 lg:px-10">
+            <span className="label flex items-center gap-2">
+              <span className="pulse-signal h-1.5 w-1.5 rounded-full bg-celadon" /> Total eclipse · Robinhood Chain 4663
+            </span>
+            <h1 className="serif mt-6 max-w-[44rem] text-[clamp(3.8rem,7.4vw,7.6rem)]">
+              Agents that trade <em className="text-celadon">in the dark.</em>
+            </h1>
+            <div className="pointer-events-auto mt-10 flex gap-3">
+              <Link href="/agents" className="btn-pearl">Launch an agent</Link>
+              <Link href="/markets" className="btn-void">Enter the shadow</Link>
+            </div>
+          </div>
         </section>
 
-        <section className="mx-auto mt-3 max-w-[1440px] px-3 lg:mt-4 lg:px-4">
-          <dl className="grid gap-px overflow-hidden rounded-[14px] border border-line bg-line sm:grid-cols-2 lg:grid-cols-4">
-            {FACTS.map(([value, label]) => (
-              <div key={label} className="flex flex-col bg-ink-925 px-8 py-8">
-                <dd className="display text-[clamp(2rem,3vw,2.6rem)]">{value}</dd>
-                <dt className="label mt-3">{label}</dt>
-              </div>
-            ))}
-          </dl>
+        <section className="mx-auto max-w-[1440px] px-6 py-16 lg:px-10">
+          <p className="label text-center tracking-[0.28em] text-fg-2">
+            4663 mainnet · {MARKETS.length} stock tokens · 22 MCP tools · 150 tests · 0 bps
+          </p>
         </section>
 
         <div className="mx-auto max-w-[1440px] px-6 lg:px-10">
-          <section className="py-28">
+          <section className="border-t border-line py-28">
             <div className="mb-10 flex items-end justify-between gap-6">
-              <h2 className="display text-[clamp(2.4rem,4.4vw,4rem)]">Seal a trade.</h2>
+              <h2 className="serif text-[clamp(2.6rem,4.6vw,4.4rem)]">Shielded<em className="text-celadon">.</em></h2>
               <span className="label">Try it ↓</span>
             </div>
             <SealConsole />
@@ -46,14 +46,14 @@ export default function Home() {
 
           <section className="border-t border-line py-28">
             <div className="mb-10 flex items-end justify-between gap-6">
-              <h2 className="display text-[clamp(2.4rem,4.4vw,4rem)]">The policy holds the keys.</h2>
+              <h2 className="serif text-[clamp(2.6rem,4.6vw,4.4rem)]">The shadow has rules.</h2>
               <span className="label">Agents · on-chain limits</span>
             </div>
             <PolicyGate />
           </section>
 
           <section className="border-t border-line py-28">
-            <h2 className="display mb-10 text-[clamp(2.4rem,4.4vw,4rem)]">Three steps. One public.</h2>
+            <h2 className="serif mb-10 text-[clamp(2.6rem,4.6vw,4.4rem)]">Proven, never shown.</h2>
             <HowItGoesDark />
             <div className="mt-16 flex gap-3">
               <Link href="/markets" className="btn-signal">Open the app</Link>
@@ -64,6 +64,13 @@ export default function Home() {
           {/* ── Deployed contracts (read from contracts/deployments) ── */}
           <DeployedContracts />
         </div>
+
+        <section className="void relative overflow-hidden py-40 text-center">
+          <div className="diamond pointer-events-none absolute left-1/2 top-24 h-3 w-3 -translate-x-1/2 rounded-full bg-[#f5f3ef] shadow-[0_0_40px_12px_rgba(167,215,197,0.55)]" />
+          <div className="mx-auto h-56 w-56 rounded-full bg-[#030405] shadow-[0_0_0_1px_rgba(167,215,197,0.35),0_0_80px_8px_rgba(167,215,197,0.18)]" />
+          <h2 className="serif mt-14 text-[clamp(3.4rem,6vw,6rem)]">Go dark.</h2>
+          <Link href="/agents" className="btn-pearl mt-10">Launch your first agent</Link>
+        </section>
       </main>
 
       <SiteFooter />
