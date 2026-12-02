@@ -164,7 +164,7 @@ function Cage() {
           opacity={0.3}
         />
       </lineSegments>
-      <group ref={drone} scale={1.7}>
+      <group ref={drone} scale={2.2}>
         <mesh scale={[1, 0.82, 0.9]}>
           <sphereGeometry args={[0.24, 48, 48]} />
           <meshStandardMaterial color={VOID} metalness={0.7} roughness={0.25} />
