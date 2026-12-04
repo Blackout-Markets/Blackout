@@ -6,3 +6,5 @@ useDefault = true
 [allowlist]
 description = "public onchain deployment records"
 paths = ['''^contracts/deployments/[^/]+\.json$''']
+# $BLACKOUT token contract on Robinhood Chain 4663: a public address, not a secret.
+regexes = ['''(?i)0x2f782fc137609c3350dc94e924961bbb84777911''']
