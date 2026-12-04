@@ -2,7 +2,9 @@
 
 ## Reporting a vulnerability
 
-Email **blackouttt@proton.me**. Please do not open a public issue, post on social media, or test against other
+Preferred: open a private report with GitHub's **Report a vulnerability** button
+(https://github.com/Blackout-Markets/Blackout/security/advisories/new). Only maintainers can see it.
+Or email **blackouttt@proton.me**. Please do not open a public issue, post on social media, or test against other
 users' funds.
 
 Include what you can:
