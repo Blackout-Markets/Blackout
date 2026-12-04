@@ -1,14 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { BLACKOUT_TOKEN, BLACKOUT_TOKEN_URL } from "@/lib/social";
+import { BLACKOUT_CA, BLACKOUT_CA_URL } from "@/lib/social";
 
 /** $BLACKOUT contract address with copy + explorer link. `compact` = one-line footer form. */
 export function TokenCA({ compact = false, className = "" }: { compact?: boolean; className?: string }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(BLACKOUT_TOKEN);
+      await navigator.clipboard.writeText(BLACKOUT_CA);
       setCopied(true);
       setTimeout(() => setCopied(false), 1600);
     } catch {
@@ -19,13 +19,13 @@ export function TokenCA({ compact = false, className = "" }: { compact?: boolean
     <div className={`flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 ${className}`}>
       <span className="label text-fg-3">{compact ? "CA" : "$BLACKOUT · CA · Robinhood Chain"}</span>
       <a
-        href={BLACKOUT_TOKEN_URL}
+        href={BLACKOUT_CA_URL}
         target="_blank"
         rel="noreferrer"
         title="View on Blockscout"
         className="min-w-0 font-mono text-xs text-celadon [overflow-wrap:anywhere] hover:underline"
       >
-        {compact ? `${BLACKOUT_TOKEN.slice(0, 6)}…${BLACKOUT_TOKEN.slice(-4)}` : BLACKOUT_TOKEN}
+        {compact ? `${BLACKOUT_CA.slice(0, 6)}…${BLACKOUT_CA.slice(-4)}` : BLACKOUT_CA}
       </a>
       <button
         type="button"
