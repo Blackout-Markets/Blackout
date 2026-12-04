@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Wordmark } from "./site-header";
+import { TokenCA } from "./token-ca";
 import { XLink } from "./x-link";
 
 export function SiteFooter() {
@@ -13,7 +14,10 @@ export function SiteFooter() {
             <Link href="/developers" className="hover:text-fg">Developers</Link>
             <Link href="/proofs" className="hover:text-fg">Proofs</Link>
           </div>
-          <XLink label />
+          <div className="flex flex-wrap items-center gap-x-7 gap-y-3">
+            <TokenCA compact />
+            <XLink label />
+          </div>
         </div>
       </div>
     </footer>

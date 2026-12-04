@@ -7,6 +7,7 @@ import { MARKETS } from "@/lib/markets";
 import { PolicyGate } from "@/components/landing/policy-gate";
 import { DeployedContracts } from "@/components/landing/deployed-contracts";
 import { SiteFooter } from "@/components/site-footer";
+import { TokenCA } from "@/components/token-ca";
 import {
   CageScene,
   TreeScene,
@@ -44,6 +45,7 @@ export default function Home() {
             4663 mainnet · {MARKETS.length} stock tokens · 22 MCP tools · 150
             tests · 0 bps
           </p>
+          <TokenCA className="mt-6 justify-center" />
         </section>
 
         <div className="mx-auto max-w-[1440px] px-6 lg:px-10">

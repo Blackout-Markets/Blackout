@@ -13,6 +13,11 @@
 </p>
 
 <p align="center">
+  <b>$BLACKOUT</b> (Robinhood Chain 4663):
+  <a href="https://robinhoodchain.blockscout.com/token/0x2f782fc137609c3350dc94e924961bBB84777911"><code>0x2f782fc137609c3350dc94e924961bBB84777911</code></a>
+</p>
+
+<p align="center">
   <img alt="chain" src="https://img.shields.io/badge/Robinhood%20Chain-4663-a7d7c5" />
   <img alt="solidity" src="https://img.shields.io/badge/solidity-0.8.30-363636" />
   <img alt="zk" src="https://img.shields.io/badge/ZK-Noir%20%2B%20UltraHonk-6b5bd2" />
