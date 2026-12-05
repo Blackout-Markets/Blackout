@@ -1,4 +1,5 @@
-import { alertWebhook, codeCheck, createApi, governanceCheck, Monitor, rpcCheck, watchAgentAccounts, watchEscrow, watcherCheck, watchTimelock, watchVault, webhookCheck, WebhookHub, type Check } from "@blackout/api";
+import { ZKPASS_EVM_ALLOCATOR } from "@blackout/proofs";
+import { alertWebhook, codeCheck, createApi, governanceCheck, Monitor, rpcCheck, watchAgentAccounts, watchEscrow, watcherCheck, watchTimelock, watchVault, webhookCheck, WebhookHub, type Check, type ZkPassConfig, type ZkPassSchema } from "@blackout/api";
 import { getAddress, isAddress } from "viem";
 import { DEFAULT_CHAIN, localAnvil, robinhoodMainnet, robinhoodTestnet } from "@blackout/chains";
 import { canonicalMarkets } from "@blackout/market-data";
@@ -74,6 +75,30 @@ export const monitor = (g.__blackoutMonitor ??= (() => {
   return m;
 })());
 
+/**
+ * BLACKOUT × zkPass (docs/ZKPASS_INTEGRATION.md). Public config only: the DevHub app id and the schema list come from
+ * env (`BLACKOUT_ZKPASS_APP_ID`, `BLACKOUT_ZKPASS_SCHEMAS` = JSON array of {schemaId,label,predicate,use}); contract
+ * addresses from deployments/zkpass-chain-<id>.json. Nothing configured = every module reports PLANNED.
+ */
+function zkpassSchemas(): ZkPassSchema[] {
+  try {
+    const raw = JSON.parse(process.env.BLACKOUT_ZKPASS_SCHEMAS ?? "[]") as ZkPassSchema[];
+    return raw.filter((x) => typeof x?.schemaId === "string" && x.schemaId.length > 0 && x.schemaId.length <= 32 && typeof x.label === "string");
+  } catch {
+    return [];
+  }
+}
+export const zkpassConfig: ZkPassConfig = {
+  appId: process.env.BLACKOUT_ZKPASS_APP_ID?.trim() || undefined,
+  schemas: zkpassSchemas(),
+  deployment: async (chainId) => {
+    const j = await readJson(`zkpass-chain-${chainId}.json`);
+    if (!j) return undefined;
+    const a = (k: string) => (typeof j[k] === "string" && isAddress(j[k] as string) ? getAddress(j[k] as string) : undefined);
+    return { chainId, verifier: a("ZkPassVerifier"), registry: a("ExternalProofRegistry"), condition: a("ZkPassProofCondition"), allocator: a("zkPassAllocator") ?? ZKPASS_EVM_ALLOCATOR, conditionListed: j.conditionListed === true };
+  },
+};
+
 /** REST v1 handler (packages/api). Same relay and deployment lookup as the web app; no keys held server-side. */
 export const apiV1 = createApi({
   relay,
@@ -104,4 +129,5 @@ export const apiV1 = createApi({
   receipt: lookupReceipt,
   webhooks: webhookHub,
   apiKeys: apiKeys(),
+  zkpass: zkpassConfig,
 });

@@ -32,12 +32,14 @@ import {
 } from "viem";
 
 import { WebhookError, type WebhookHub } from "./webhooks";
+import { ZkPassApiError, zkpassRequirement, zkpassStatus, zkpassVerify, type ZkPassConfig } from "./zkpass";
 import { AgreementError, agreementStatus, availableTemplates, prepareAgreement, prepareAttest, prepareVesting, prepareCall, prepareObject, prepareTrigger, FEED_ABI, TEMPLATES, type AgreementContracts, type AgreementStruct } from "./agreements";
 
 export * from "./monitor";
 export * from "./webhooks";
 export * from "./agreements";
 export * from "./keeper";
+export * from "./zkpass";
 export const API_VERSION = "v1";
 
 export type ReceiptLookup = { ok: true; receipt: BlackoutReceipt } | { ok: false; status: number; error: string };
@@ -61,6 +63,8 @@ export type ApiDeps = {
   apiKeys?: Record<string, string>;
   /** Requests per minute per API key (or per client IP when anonymous). Default 120 / 30. 0 disables. */
   rateLimit?: { keyed?: number; anonymous?: number };
+  /** BLACKOUT × zkPass (docs/ZKPASS_INTEGRATION.md). Without it, /proofs/* answers 404 NOT_CONFIGURED. */
+  zkpass?: ZkPassConfig;
 };
 
 export class ApiError extends Error {
@@ -451,6 +455,16 @@ export function createApi(deps: ApiDeps): (req: Request) => Promise<Response> {
     }
   };
 
+  const zk = async <T>(fn: (z: ZkPassConfig) => Promise<T>): Promise<T> => {
+    if (!deps.zkpass) throw new ApiError(404, "NOT_CONFIGURED", "zkPass is not configured on this server");
+    try {
+      return await fn(deps.zkpass);
+    } catch (e) {
+      if (e instanceof ZkPassApiError) throw new ApiError(e.status, e.code, e.message);
+      throw e;
+    }
+  };
+
   const routes: [method: string, pattern: string, h: Handler][] = [
     ["GET", "", async () => ({ version: API_VERSION, chains: deps.chainIds, docs: "docs/API_SPEC.md" })],
     ["GET", "markets", async (c) => deps.markets(c.chainId)],
@@ -677,6 +691,19 @@ export function createApi(deps: ApiDeps): (req: Request) => Promise<Response> {
       },
     ],
     ["POST", "agents/:address/simulate", async (c, [agent]) => simulate(c, agent!)],
+    ["GET", "proofs/providers", async (c) => ({ providers: deps.zkpass ? [await zk((z) => zkpassStatus(z, c.chainId))] : [] })],
+    ["GET", "proofs/schemas", async () => ({ provider: "zkpass", appId: deps.zkpass?.appId ?? null, schemas: deps.zkpass?.schemas ?? [] })],
+    [
+      "POST",
+      "proofs/zkpass/verify",
+      async (c) => {
+        const r = await zk((z) => zkpassVerify(z, c.chainId, c.body, now()));
+        // log-safe fields only: never the TransGate payload or public field values
+        hub?.emit(r.receipt.result ? "proof.verified" : "proof.failed", c.chainId, { provider: "zkpass", proofId: r.proofId, schemaId: r.receipt.schemaId, subject: r.subject, reason: r.reason }, r.proofId);
+        return r;
+      },
+    ],
+    ["GET", "proofs/zkpass/requirement", async (c) => zk((z) => zkpassRequirement(z, deps.client(c.chainId), c.chainId, c.url.searchParams))],
     [
       "POST",
       "webhooks",

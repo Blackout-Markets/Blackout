@@ -12,6 +12,7 @@
  * and `execute` simulates first unless told otherwise. Coordination requests are EIP-712 signed locally;
  * sizes, limits and quotes are encrypted before they leave the process.
  */
+import type { TransgateResult } from "@blackout/proofs";
 import type { ActionRequest, Decision, PolicyState } from "@blackout/agent-policy";
 import { POLICY_TYPED, requestDigest } from "@blackout/agent-policy";
 import type { AgreementStruct, DealView, PreparedTx } from "@blackout/api";
@@ -306,6 +307,38 @@ export class Blackout {
     remove: (id: string) => this.request<{ deleted: string }>("DELETE", `/webhooks/${id}`),
     deliveries: (id: string) => this.request<Delivery[]>("GET", `/webhooks/${id}/deliveries`),
     test: (id: string) => this.request<{ eventId: Hex; deliveries: Delivery[] }>("POST", `/webhooks/${id}/test`, { body: {} }),
+  };
+
+  // ── external proofs (zkPass, docs/ZKPASS_INTEGRATION.md) ──
+
+  readonly proofs = {
+    /** Proof providers and the honest per-chain status of each zkPass module (LIVE only when it really exists). */
+    providers: () => this.request<{ providers: Record<string, unknown>[] }>("GET", "/proofs/providers"),
+    schemas: () =>
+      this.request<{ provider: "zkpass"; appId: string | null; schemas: { schemaId: string; label: string; predicate: string; use: string }[] }>(
+        "GET",
+        "/proofs/schemas",
+      ),
+    zkpass: {
+      /**
+       * Pre-checks a TransGate `launch(schemaId, recipient)` result (same signature checks as ZkPassVerifier) and, with
+       * a `binding`, returns the unsigned registerZkPass tx. The response never contains source data.
+       */
+      verify: (args: { schemaId: string; recipient: Address; result: TransgateResult; binding?: Hex }) =>
+        this.request<{
+          receipt: { provider: "zkpass"; proofId: Hex; schemaId: string; status: string; predicate: string; result: boolean; rawValue: null; checkedAt: number };
+          subject: Address;
+          proofId: Hex;
+          reason: string | null;
+          registerTx?: { to: Address; data: Hex; summary: string };
+        }>("POST", "/proofs/zkpass/verify", { body: args }),
+      /** Is the requirement met on chain right now (ZkPassProofCondition semantics)? Also returns the condition params. */
+      requirement: (q: { binding: Hex; schemaId: string; subject: Address; maxAge?: number }) =>
+        this.request<{ met: boolean; condition: { module: Address; params: Hex } | null }>(
+          "GET",
+          `/proofs/zkpass/requirement?binding=${q.binding}&schemaId=${encodeURIComponent(q.schemaId)}&subject=${q.subject}&maxAge=${q.maxAge ?? 0}`,
+        ),
+    },
   };
 
   readonly agents = {

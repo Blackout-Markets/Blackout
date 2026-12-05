@@ -4,6 +4,9 @@ import { PROOF_REGISTRY_ABI, PROOF_TYPE_LABELS, checkProof, proofTypeId, type Pr
 import type { ProofType } from "@blackout/schemas";
 import type { Address, Hex } from "viem";
 import { clientFor, parseChainId, receiptContracts } from "@/lib/server/receipts";
+import { zkpassConfig } from "@/lib/server/api";
+import { zkpassStatus } from "@blackout/api";
+import { ZkPassVerify } from "@/components/proofs/zkpass-verify";
 
 export const metadata: Metadata = { title: "Proof Center" };
 export const dynamic = "force-dynamic";
@@ -91,6 +94,7 @@ export default async function Page({ searchParams }: PageProps<"/proofs">) {
     }
   }
   const types = chainId !== undefined && registry ? await loadTypes(chainId, registry) : undefined;
+  const zk = chainId !== undefined ? await zkpassStatus(zkpassConfig, chainId) : undefined;
 
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8 sm:px-6 sm:py-12">
@@ -128,6 +132,54 @@ export default async function Page({ searchParams }: PageProps<"/proofs">) {
               </ul>
             )}
           </section>
+
+          {zk && (
+            <section className="mt-6 rounded-lg border border-line" data-testid="zkpass">
+              <div className="border-b border-line bg-ink-900 px-5 py-3">
+                <h2 className="font-mono text-xs uppercase tracking-wider text-fg-3">External proofs · zkPass · zkTLS</h2>
+              </div>
+              <div className="p-5">
+                <p className="serif text-2xl">
+                  Private facts. <em className="text-celadon">Executable proof.</em>
+                </p>
+                <p className="mt-2 text-sm text-fg-2">
+                  zkPass TransGate proves a fact about a private HTTPS account (for example a balance threshold) without
+                  revealing the value. BLACKOUT checks the zkPass signatures on chain and can gate a settlement or an agent
+                  session on that proof.
+                </p>
+                <dl className="mt-4 rounded border border-line">
+                  {(
+                    [
+                      ["TransGate", zk.modules.transgate],
+                      ["On-chain verifier", zk.modules.onchainVerifier],
+                      ["Proof-gated settlement", zk.modules.proofGatedSettlement],
+                      ["Proof-gated agent authority", zk.modules.proofGatedAgentAuthority],
+                      ["Raw data stored", "NO"],
+                    ] as const
+                  ).map(([k, v]) => (
+                    <div key={k} className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line px-4 py-2 last:border-0">
+                      <dt className="font-mono text-xs uppercase tracking-wider text-fg-3">{k}</dt>
+                      <dd className={`font-mono text-xs ${v === "LIVE" || v === "CONNECTED" || v === "NO" ? "text-celadon" : "text-fg-3"}`}>{v}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <details className="mt-4 rounded border border-line px-4 py-3">
+                  <summary className="cursor-pointer font-mono text-xs uppercase tracking-wider text-fg-2">What BLACKOUT can see</summary>
+                  <ul className="mt-3 grid gap-1 font-mono text-xs">
+                    <li className="text-celadon">✓ proof status and the schema&apos;s predicate</li>
+                    <li className="text-celadon">✓ schema id, task id, proof timestamp</li>
+                    <li className="text-celadon">✓ the wallet the proof is bound to</li>
+                    <li className="text-fg-3">✕ raw private account data or exact balance</li>
+                    <li className="text-fg-3">✕ source or login credentials</li>
+                  </ul>
+                </details>
+                <ZkPassVerify chainId={chainId!} schemas={zkpassConfig.schemas} />
+                <p className="mt-4 font-mono text-[11px] text-fg-3">
+                  Source: contracts/src/proofs/zkpass · docs/ZKPASS_INTEGRATION.md
+                </p>
+              </div>
+            </section>
+          )}
 
           <section className="mt-6 rounded-lg border border-line p-5">
             <h2 className="font-mono text-xs uppercase tracking-wider text-fg-3">Check a proof</h2>

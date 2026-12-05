@@ -18,6 +18,7 @@ export const WEBHOOK_EVENTS = [
   "quote.accepted",
   "proof.required",
   "proof.verified",
+  "proof.failed",
   "settlement.funded",
   "settlement.ready",
   "settlement.finalized",

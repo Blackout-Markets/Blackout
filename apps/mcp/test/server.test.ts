@@ -40,6 +40,8 @@ it("exposes the v1 tools; money movers are not read-only", async () => {
   expect(tools.find((t) => t.name === "blackout_fund_settlement")?.annotations?.readOnlyHint).toBe(false);
   expect(tools.find((t) => t.name === "blackout_get_quotes")?.annotations?.readOnlyHint).toBe(true);
   expect(names.every((n) => !/sign|send_tx|raw|withdraw/i.test(n))).toBe(true);
+  for (const n of ["blackout_list_proof_schemas", "blackout_verify_external_proof", "blackout_get_proof_requirement"])
+    expect(tools.find((t) => t.name === n)?.annotations?.readOnlyHint).toBe(true);
 });
 
 it("not-in-v1 tools explain instead of acting", async () => {

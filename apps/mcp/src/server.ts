@@ -207,6 +207,32 @@ export function createBlackoutMcp(ctx: McpContext): McpServer {
 
   // ── read tools ──
 
+  // ── external proofs (zkPass): status and verification results only, never source data ──
+  tool(
+    "blackout_list_proof_schemas",
+    "zkPass proof schemas BLACKOUT accepts, with the predicate each one proves, plus the honest per-chain status of the zkPass modules.",
+    {},
+    async () => ok({ ...(await ctx.sdk.proofs.schemas()), status: (await ctx.sdk.proofs.providers()).providers }),
+    true,
+  );
+  tool(
+    "blackout_verify_external_proof",
+    "Check a zkPass TransGate result (from the user's browser) against a schema and wallet. Returns only status, predicate and proof id; the raw private value is never returned (rawValue is always null).",
+    { schemaId: z.string().min(1).max(64), recipient: z.string().regex(/^0x[0-9a-fA-F]{40}$/), result: z.record(z.string(), z.unknown()), binding: B32.optional() },
+    async ({ schemaId, recipient, result, binding }) => {
+      const r = await ctx.sdk.proofs.zkpass.verify({ schemaId, recipient: recipient as Address, result: result as never, binding: binding as Hex | undefined });
+      return ok({ provider: "zkpass", predicate: r.receipt.predicate, result: r.receipt.result, rawValue: null, proofId: r.proofId, reason: r.reason, registerTx: r.registerTx });
+    },
+    true,
+  );
+  tool(
+    "blackout_get_proof_requirement",
+    "Is a zkPass proof requirement met on chain right now for an agreement (or gate grant) binding? Also returns the agreement condition params.",
+    { binding: B32, schemaId: z.string().min(1).max(64), subject: z.string().regex(/^0x[0-9a-fA-F]{40}$/), maxAge: z.number().int().min(0).optional() },
+    async ({ binding, schemaId, subject, maxAge }) => ok(await ctx.sdk.proofs.zkpass.requirement({ binding: binding as Hex, schemaId, subject: subject as Address, maxAge })),
+    true,
+  );
+
   tool("blackout_get_markets", "List Stock Token markets on the configured chain.", {}, async () => ok({ markets: await ctx.sdk.markets.list() }), true);
   tool("blackout_get_market", "One market by token address (preferred) or symbol.", { market: z.string().min(1) }, async ({ market }) => ok({ market: await ctx.sdk.markets.get(market) }), true);
 

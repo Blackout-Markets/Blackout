@@ -4,8 +4,6 @@ Status: **in code, tested, not deployed**. Contracts and adapter are in this rep
 Robinhood Chain yet, no real end-to-end zkPass proof has been run through BLACKOUT yet (needs a zkPass DevHub app id
 and schemas, see "What is still needed"). Do not call this live until the mainnet evidence section is filled in.
 
-Brief: docs/BLACKOUT_ZKPASS_MAJOR_UPGRADE_DEV_BRIEF.md (internal).
-
 ## 1. Overview
 
 zkPass TransGate runs a zkTLS (3-party TLS) session between the user's browser/app and an HTTPS source (an exchange,
@@ -30,7 +28,22 @@ task id, user hash (`uHash`), public-fields hash, recipient wallet, validator ad
 | `contracts/src/proofs/zkpass/AgentProofGate.sol` | owner of an AgentAccount; `grantSessionWithProof(proof, …)` = verify + bind + consume + `grantSession` |
 | `contracts/script/DeployZkPass.s.sol` | deploys verifier, registry, condition; prints the timelock calldata to allow-list the condition on mainnet |
 | `packages/proofs/src/zkpass.ts` | TypeScript adapter: `toProofStruct`, `verifyZkPass` (identical encoding to the contract), `normalize` → `BlackoutExternalProofReceipt`, `freshness`, `logSafe`, registry ABI |
-| `contracts/test/ZkPass.t.sol`, `packages/proofs/test/zkpass.test.ts` | tests |
+| `contracts/test/ZkPass.t.sol`, `packages/proofs/test/zkpass.test.ts`, `packages/sdk/test/zkpass.test.ts` | tests |
+| `packages/api/src/zkpass.ts` | REST: status, schemas, verify, on-chain requirement check |
+| `apps/web/src/components/proofs/zkpass-verify.tsx`, `/proofs` | Proof Center zkPass panel (module status, privacy list, result check) |
+
+## API (REST v1, `?chainId=`)
+
+| route | what |
+|---|---|
+| `GET /proofs/providers` | zkPass module status per chain: `LIVE` only when the contract exists in `deployments/zkpass-chain-<id>.json`, otherwise `PLANNED` / `PENDING ALLOW-LIST`; TransGate `CONNECTED` only when an app id and schemas are configured |
+| `GET /proofs/schemas` | configured schemas (`BLACKOUT_ZKPASS_SCHEMAS`) and the DevHub app id (`BLACKOUT_ZKPASS_APP_ID`) |
+| `POST /proofs/zkpass/verify` | body `{schemaId, recipient, result, binding?}`. Same checks as ZkPassVerifier. Returns the log-safe receipt (`rawValue: null`) and, with a binding, the unsigned `registerZkPass` tx. Emits webhook `proof.verified` / `proof.failed` (ids only). |
+| `GET /proofs/zkpass/requirement` | `?binding&schemaId&subject&maxAge` → `{met}` from `ExternalProofRegistry.isValidFor` + the agreement condition params |
+
+SDK: `bk.proofs.providers()`, `bk.proofs.schemas()`, `bk.proofs.zkpass.verify(...)`, `bk.proofs.zkpass.requirement(...)`.
+MCP (all read-only): `blackout_list_proof_schemas`, `blackout_verify_external_proof`, `blackout_get_proof_requirement`.
+The model only ever gets status, predicate label, proof id and reason; `rawValue` is always null.
 
 ## 3. Flow
 
@@ -78,7 +91,8 @@ browser: TransgateConnect(appId).launch(schemaId, wallet)      zkPass TransGate,
    and Verified Account. Owner action: login at https://dev.zkpass.org with a wallet.
 2. Deploy `DeployZkPass` on 4663 (~1.8M gas) and schedule `factory.setCondition(ZkPassProofCondition, true)` through
    the Safe + 48 h timelock.
-3. Web: TransGate button in Proof Center, settlement composer condition, `/agents` gate panel (reads real state only).
-4. API/SDK/MCP/webhook surface (brief §13–§16), on top of `packages/proofs/src/zkpass.ts`.
+3. Web: in-page TransGate launch button (needs the app id; until then the Proof Center checks a pasted TransGate
+   result), settlement composer condition, `/agents` gate panel.
+4. Write paths: prepared txs for proof-gated session grants (SDK/MCP), lifecycle webhooks beyond verified/failed.
 5. Mainnet evidence (`docs/proofs/zkpass-mainnet.md`): one agreement finalized with a real proof, one refused; one
    session granted with a proof, one refused. Tx hashes.
