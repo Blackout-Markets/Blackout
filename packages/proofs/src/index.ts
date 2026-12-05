@@ -4,3 +4,4 @@ export * from "./types";
 export * from "./receipt";
 export * from "./logs";
 export * from "./verify";
+export * from "./zkpass";
