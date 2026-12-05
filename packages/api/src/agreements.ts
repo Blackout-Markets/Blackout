@@ -1,4 +1,4 @@
-import { AGREEMENT_ENGINE_ABI } from "@blackout/proofs";
+import { AGREEMENT_ENGINE_ABI, idToBytes32 } from "@blackout/proofs";
 import { encodeAbiParameters, encodeFunctionData, erc20Abi, getAddress, isAddress, keccak256, parseAbi, type Address, type Hex, type PublicClient } from "viem";
 
 /**
@@ -18,6 +18,8 @@ export type AgreementContracts = {
   composite?: Address;
   objection?: Address;
   priceTrigger?: Address;
+  /** ZkPassProofCondition: gated on a valid zkPass / zkTLS receipt for the subject wallet. */
+  zkpass?: Address;
 };
 
 /** Human condition tree. The top-level list is AND (engine semantics); nest with all / any / threshold. */
@@ -28,6 +30,7 @@ export type ConditionSpec =
   | { type: "deal_settled"; settlementId: Hex }
   | { type: "unless"; by: Address; notBefore: number }
   | { type: "price"; feed: Address; direction: "above" | "below"; threshold: string; maxAge: number; notBefore: number }
+  | { type: "zkpass"; schemaId: string; subject: Address; maxAge: number }
   | { type: "all" | "any"; of: ConditionSpec[] }
   | { type: "threshold"; k: number; of: ConditionSpec[] };
 
@@ -219,6 +222,19 @@ export function compileCondition(s: ConditionSpec, c: AgreementContracts, depth 
           [s.feed, s.direction === "above" ? 0 : 1, BigInt(s.threshold), s.maxAge, BigInt(s.notBefore)],
         ),
       };
+    case "zkpass": {
+      if (typeof s.schemaId !== "string" || s.schemaId.length === 0 || s.schemaId.length > 32) throw new AgreementError("zkPass schemaId must be 1..32 ASCII chars");
+      const subject = addr(s.subject, "zkPass subject");
+      const maxAge = Number(s.maxAge);
+      if (!Number.isInteger(maxAge) || maxAge < 0 || maxAge > 30 * 86400) throw new AgreementError("zkPass maxAge must be 0..2592000 seconds");
+      let schemaId: Hex;
+      try {
+        schemaId = idToBytes32(s.schemaId);
+      } catch {
+        throw new AgreementError("zkPass schemaId must be 1..32 ASCII chars");
+      }
+      return { module: need(c, "zkpass", "ZkPassProofCondition"), params: encodeAbiParameters([{ type: "bytes32" }, { type: "address" }, { type: "uint64" }], [schemaId, subject, BigInt(maxAge)]) };
+    }
     default: {
       if (depth > 4) throw new AgreementError("conditions nest at most 4 levels");
       if (!s.of.length || s.of.length > 8) throw new AgreementError("a group needs 1 to 8 conditions");
@@ -281,6 +297,8 @@ export type Prepared = { chainId: number; from: Address; to: Address; data: Hex;
 export type AgreementInput = {
   template?: string;
   conditions?: ConditionSpec[];
+  /** Appended after the template's own conditions (e.g. an optional zkPass private proof gate). */
+  extraConditions?: ConditionSpec[];
   params?: Record<string, unknown>;
   payer: string;
   payee: string;
@@ -304,6 +322,8 @@ export function describe(s: ConditionSpec): string {
       return `after ${new Date(s.notBefore * 1000).toISOString()} unless ${s.by} objects first`;
     case "price":
       return `${s.feed} reports a price ${s.direction === "above" ? ">=" : "<="} ${s.threshold} (round at most ${s.maxAge}s old, after ${new Date(s.notBefore * 1000).toISOString()})`;
+    case "zkpass":
+      return `a zkPass ${s.schemaId} proof for ${s.subject} exists (at most ${s.maxAge}s old)`;
     case "all":
       return `all of (${s.of.map(describe).join("; ")})`;
     case "any":
@@ -324,11 +344,18 @@ export async function prepareAgreement(input: AgreementInput, c: AgreementContra
   if (deadline <= now + 60) throw new AgreementError("deadline must be more than a minute in the future");
   let specs: ConditionSpec[];
   let template: Template | undefined;
+  const extra = input.extraConditions ?? [];
+  if (!Array.isArray(extra)) throw new AgreementError("extraConditions must be a list");
+  const withExtra = (base: ConditionSpec[]) => {
+    if (!extra.length) return base;
+    if (base.length + extra.length > 16) throw new AgreementError("at most 16 top-level conditions");
+    return [...base, ...extra];
+  };
   if (input.template) {
     template = TEMPLATES.find((t) => t.id === input.template);
     if (!template) throw new AgreementError(`unknown template ${input.template}; GET /agreements/templates`);
-    specs = template.build({ ...(input.params ?? {}), payer, createdAt: now, deadline });
-  } else if (Array.isArray(input.conditions) && input.conditions.length) specs = input.conditions;
+    specs = withExtra(template.build({ ...(input.params ?? {}), payer, createdAt: now, deadline }));
+  } else if (Array.isArray(input.conditions) && input.conditions.length) specs = withExtra(input.conditions);
   else throw new AgreementError("give a template or a conditions list");
   if (specs.length > 16) throw new AgreementError("at most 16 top-level conditions");
   const conditions = specs.map((s) => compileCondition(s, c));

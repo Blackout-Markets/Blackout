@@ -232,6 +232,83 @@ export function createBlackoutMcp(ctx: McpContext): McpServer {
     async ({ binding, schemaId, subject, maxAge }) => ok(await ctx.sdk.proofs.zkpass.requirement({ binding: binding as Hex, schemaId, subject: subject as Address, maxAge })),
     true,
   );
+  tool(
+    "blackout_prepare_zkpass_proof",
+    "Preflight a zkPass proof: validates the schema, returns the exact TransGate launch arguments when the server has a DevHub app id, the verify call, and the agreement condition params. Never issues a proof or sees source data.",
+    { schemaId: z.string().min(1).max(64), subject: Addr, binding: B32.optional(), maxAgeSeconds: z.number().int().min(0).max(2_592_000).optional() },
+    async ({ schemaId, subject, binding, maxAgeSeconds }) =>
+      ok(
+        await ctx.sdk.proofs.zkpass.prepare({
+          schemaId,
+          subject: subject as Address,
+          binding: binding as Hex | undefined,
+          maxAgeSeconds,
+        }),
+      ),
+    true,
+  );
+  tool(
+    "blackout_get_agent_proof_policy",
+    "zkPass proof-gated authority status for an AgentAccount, plus the on-chain requirement when a gate binding is provided.",
+    {
+      agent: Addr,
+      account: Addr,
+      binding: B32.optional(),
+      schemaId: z.string().min(1).max(64).optional(),
+      subject: Addr.optional(),
+      maxAge: z.number().int().min(0).optional(),
+    },
+    async ({ agent, account, binding, schemaId, subject, maxAge }) => {
+      if (binding && (!schemaId || !subject)) throw new Denied("BAD_REQUEST", "binding also needs schemaId and subject");
+      const q =
+        binding && schemaId && subject
+          ? { binding: binding as Hex, schemaId, subject: subject as Address, maxAge }
+          : undefined;
+      return ok(await ctx.sdk.agents.proofPolicy(agent as Address, account as Address, q));
+    },
+    true,
+  );
+
+  tool(
+    "blackout_get_proof_receipt",
+    "One on-chain zkPass receipt (ExternalProofRegistry) by id: subject, schema, freshness (Fresh / Expiring Soon / Expired / Consumed). Ids and hashes only; rawValue is always null.",
+    { receiptId: B32, maxAge: z.number().int().min(0).optional() },
+    async ({ receiptId, maxAge }) => ok(await ctx.sdk.proofs.get(receiptId as Hex, maxAge)),
+    true,
+  );
+  tool(
+    "blackout_check_settlement_proofs",
+    "Check every zkPass requirement of an agreement on chain (VERIFIED / REQUIRED). Pass the agreement struct returned when it was created.",
+    { settlementId: B32, agreement: z.record(z.string(), z.unknown()) },
+    async ({ settlementId, agreement }) => ok(await ctx.sdk.proofs.settlementRequirements(settlementId as Hex, agreement as never)),
+    true,
+  );
+  tool(
+    "blackout_request_proof_gated_session",
+    "Prepare (never send) the principal's AgentProofGate.grantSessionWithProof tx for this agent key. The human principal signs it in their wallet; the gate verifies the zkPass proof on chain and the AgentAccount caps still apply. The agent cannot grant itself authority.",
+    {
+      gate: Addr,
+      principal: Addr,
+      result: z.record(z.string(), z.unknown()),
+      policyHash: B32,
+      calls: z.array(z.object({ target: Addr, selector: z.string().regex(/^0x[0-9a-fA-F]{8}$/) })).min(1).max(16),
+      limits: z.array(z.object({ token: Addr, perCall: z.string().regex(/^\d+$/), daily: z.string().regex(/^\d+$/) })).min(1).max(8),
+      validUntil: z.number().int().optional(),
+    },
+    async ({ gate, principal, result, policyHash, calls, limits, validUntil }) => {
+      const tx = await ctx.sdk.proofs.prepareSessionWithProof(gate as Address, {
+        from: principal as Address,
+        agent: ctx.agent.address,
+        result: result as never,
+        policyHash: policyHash as Hex,
+        calls: calls as { target: Address; selector: Hex }[],
+        limits: limits as { token: Address; perCall: string; daily: string }[],
+        validUntil,
+      });
+      return ok({ unsigned: true, signer: tx.from, tx: { to: tx.to, data: tx.data, value: tx.value }, summary: tx.summary, proofId: tx.proofId });
+    },
+    true,
+  );
 
   tool("blackout_get_markets", "List Stock Token markets on the configured chain.", {}, async () => ok({ markets: await ctx.sdk.markets.list() }), true);
   tool("blackout_get_market", "One market by token address (preferred) or symbol.", { market: z.string().min(1) }, async ({ market }) => ok({ market: await ctx.sdk.markets.get(market) }), true);

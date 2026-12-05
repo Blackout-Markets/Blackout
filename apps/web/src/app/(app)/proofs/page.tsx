@@ -173,7 +173,7 @@ export default async function Page({ searchParams }: PageProps<"/proofs">) {
                     <li className="text-fg-3">✕ source or login credentials</li>
                   </ul>
                 </details>
-                <ZkPassVerify chainId={chainId!} schemas={zkpassConfig.schemas} />
+                <ZkPassVerify chainId={chainId!} appId={zkpassConfig.appId ?? null} schemas={zkpassConfig.schemas} />
                 <p className="mt-4 font-mono text-[11px] text-fg-3">
                   Source: contracts/src/proofs/zkpass · docs/ZKPASS_INTEGRATION.md
                 </p>

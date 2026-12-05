@@ -17,6 +17,19 @@ import type { ActionRequest, Decision, PolicyState } from "@blackout/agent-polic
 import { POLICY_TYPED, requestDigest } from "@blackout/agent-policy";
 import type { AgreementStruct, DealView, PreparedTx } from "@blackout/api";
 
+export type ProofPrepare = {
+  provider: "zkpass";
+  chainId: number;
+  ready: boolean;
+  appId: string | null;
+  schema: { schemaId: string; label: string; predicate: string; use: string };
+  requirement: { binding: Hex | null; subject: Address; maxAgeSeconds: number; oneTimeUse: boolean };
+  launch: { sdk: string; action: string; args: { appId: string; schemaId: string; recipient: Address } } | null;
+  verify: { method: string; path: string; body: Record<string, unknown> };
+  condition: { module: Address; params: Hex } | null;
+  missing: string[];
+};
+
 export type PreparedAgreement = { template?: string; conditions: unknown[]; agreement: AgreementStruct; termsHash: Hex; engine: Address; steps: PreparedTx[] };
 export type AgreementStatus = {
   id: Hex;
@@ -97,6 +110,9 @@ type OpenedQuote = { quote: InboxItem["quotes"][number]; body: QuoteBody };
 export function readAuth(read: unknown): string {
   return `Blackout ${Buffer.from(JSON.stringify(read), "utf8").toString("base64url")}`;
 }
+
+/** Unsigned call returned by the API (the server never signs). */
+export type UnsignedTx = { chainId: number; from: Address; to: Address; data: Hex; value: "0"; summary: string };
 
 export class Blackout {
   readonly chainId: number;
@@ -243,6 +259,16 @@ export class Blackout {
     ) => this.request<PreparedTx>("POST", `/settlements/${id}/fund-for`, { body: { ...sig, terms, from: from ?? this.walletAddress() } }),
     prepareRefund: (id: Hex, terms: EscrowTerms, from?: Address) =>
       this.request<PreparedTx>("POST", `/settlements/${id}/refund`, { body: { from: from ?? this.walletAddress(), terms } }),
+    /** zkPass proof requirement bound to this settlement id (stateless preflight; the requirement lives in the agreement). */
+    proofRequirements: {
+      prepare: (id: Hex, args: { schemaId: string; subject: Address; maxAgeSeconds?: number }) =>
+        this.request<ProofPrepare>("POST", `/settlements/${id}/proof-requirements`, { body: args }),
+      get: (id: Hex, q: { schemaId: string; subject: Address; maxAge?: number }) =>
+        this.request<{ met: boolean; condition: { module: Address; params: Hex } | null }>(
+          "GET",
+          `/settlements/${id}/proof-requirements?schemaId=${encodeURIComponent(q.schemaId)}&subject=${q.subject}&maxAge=${q.maxAge ?? 0}`,
+        ),
+    },
     /**
      * Sends a prepared call from `walletClient`. Requires `confirm: true`; simulates first (and sends the
      * approval, if any, first). `dryRun: true` simulates and returns without sending anything.
@@ -338,7 +364,59 @@ export class Blackout {
           "GET",
           `/proofs/zkpass/requirement?binding=${q.binding}&schemaId=${encodeURIComponent(q.schemaId)}&subject=${q.subject}&maxAge=${q.maxAge ?? 0}`,
         ),
+      /**
+       * Preflight a proof: checks the schema, returns the exact TransGate launch arguments when the server has a DevHub
+       * app id, the verify call and the agreement condition params. `ready:false` lists what the server is missing.
+       */
+      prepare: (args: { schemaId: string; subject: Address; binding?: Hex; maxAgeSeconds?: number }) =>
+        this.request<ProofPrepare>("POST", "/proofs/zkpass/prepare", { body: args }),
     },
+    /** On-chain receipt (ExternalProofRegistry) with freshness state. Ids and hashes only. */
+    get: (receiptId: Hex, maxAge?: number) =>
+      this.request<{
+        receiptId: Hex;
+        schemaId: string;
+        taskId: string;
+        subject: Address;
+        consumer: Address | null;
+        registeredAt: number;
+        consumedAt: number | null;
+        state: "Fresh" | "Expiring Soon" | "Expired" | "Consumed";
+        rawValue: null;
+      }>("GET", `/proofs/${receiptId}${maxAge ? `?maxAge=${maxAge}` : ""}`),
+    /** Unsigned consume(receiptId); only the consumer named at registration can send it. */
+    prepareConsume: (receiptId: Hex, from: Address) => this.request<UnsignedTx>("POST", `/proofs/${receiptId}/consume`, { body: { from } }),
+    /** Every zkPass requirement in an agreement struct (its ZkPassProofCondition entries), each checked on chain. */
+    settlementRequirements: (settlementId: Hex, agreement: AgreementStruct) =>
+      this.request<{
+        settlementId: Hex;
+        met: boolean;
+        requirements: { index: number; schemaId: string; label: string | null; subject: Address; maxAgeSeconds: number; status: "VERIFIED" | "REQUIRED"; rawValue: null }[];
+      }>("POST", `/settlements/${settlementId}/proof-requirements/check`, { body: { agreement } }),
+    /** AgentProofGate state: which schema unlocks a session, for which principal, and the binding the next proof uses. */
+    gate: (gate: Address) =>
+      this.request<{ gate: Address; account: Address | null; principal: Address; schemaId: string; grants: number; nextBinding: Hex; proofRequired: true }>(
+        "GET",
+        `/proof-gates/${gate}`,
+      ),
+    /**
+     * Unsigned AgentProofGate.grantSessionWithProof for the principal. The proof is pre-checked here and verified again
+     * on chain; the session keeps every AgentAccount cap. Send with `settlement.execute(tx, { confirm: true })`-style care.
+     */
+    prepareSessionWithProof: (
+      gate: Address,
+      args: {
+        from: Address;
+        agent: Address;
+        result: TransgateResult;
+        policyHash: Hex;
+        calls: { target: Address; selector: Hex }[];
+        limits: { token: Address; perCall: string; daily: string }[];
+        validAfter?: number;
+        validUntil?: number;
+        schemaId?: string;
+      },
+    ) => this.request<UnsignedTx & { binding: Hex; proofId: Hex }>("POST", `/proof-gates/${gate}/session-with-proof`, { body: args }),
   };
 
   readonly agents = {
@@ -346,6 +424,18 @@ export class Blackout {
       this.request<{ policyHash: Hex; active: boolean; validAfter: number; validUntil: number; remaining?: { perCall: string; daily: string } }>(
         "GET",
         `/agents/${agent}/policy?account=${account}${token ? `&token=${token}` : ""}`,
+      ),
+    /** Proof-gated authority status for this AgentAccount, plus the on-chain requirement when a gate binding is given. */
+    proofPolicy: (agent: Address, account: Address, q?: { binding: Hex; schemaId: string; subject: Address; maxAge?: number }) =>
+      this.request<{
+        provider: "zkpass";
+        agent: Address;
+        account: Address;
+        gate: string;
+        requirement: { met: boolean; condition: { module: Address; params: Hex } | null } | null;
+      }>(
+        "GET",
+        `/agents/${agent}/proof-policy?account=${account}${q ? `&binding=${q.binding}&schemaId=${encodeURIComponent(q.schemaId)}&subject=${q.subject}&maxAge=${q.maxAge ?? 0}` : ""}`,
       ),
     /** Dry-run the policy pipeline server-side. `sign` is the agent key; nothing is executed. */
     simulate: async (args: {

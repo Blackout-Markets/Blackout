@@ -173,7 +173,7 @@ export function freshness(
   return left <= maxAgeSeconds / 5 ? "Expiring Soon" : "Fresh";
 }
 
-/** Log-safe view: the only fields allowed in logs, telemetry and MCP output (brief §15, §31). */
+/** Log-safe view: the only fields allowed in logs, telemetry and MCP output. */
 export const logSafe = (r: BlackoutExternalProofReceipt) => ({
   provider: r.provider,
   proofId: r.proofId,
@@ -185,7 +185,82 @@ export const logSafe = (r: BlackoutExternalProofReceipt) => ({
   checkedAt: r.checkedAt,
 });
 
+const ZKPASS_PROOF_TUPLE = {
+  name: "p",
+  type: "tuple",
+  components: [
+    { name: "taskId", type: "bytes32" },
+    { name: "schemaId", type: "bytes32" },
+    { name: "uHash", type: "bytes32" },
+    { name: "recipient", type: "address" },
+    { name: "publicFieldsHash", type: "bytes32" },
+    { name: "validator", type: "address" },
+    { name: "allocatorSignature", type: "bytes" },
+    { name: "validatorSignature", type: "bytes" },
+  ],
+} as const;
+
+/** AgentProofGate (contracts/src/proofs/zkpass/AgentProofGate.sol). */
+export const AGENT_PROOF_GATE_ABI = [
+  { type: "function", name: "account", stateMutability: "view", inputs: [], outputs: [{ type: "address" }] },
+  { type: "function", name: "principal", stateMutability: "view", inputs: [], outputs: [{ type: "address" }] },
+  { type: "function", name: "schemaId", stateMutability: "view", inputs: [], outputs: [{ type: "bytes32" }] },
+  { type: "function", name: "grants", stateMutability: "view", inputs: [], outputs: [{ type: "uint64" }] },
+  { type: "function", name: "nextBinding", stateMutability: "view", inputs: [], outputs: [{ type: "bytes32" }] },
+  {
+    type: "function",
+    name: "grantSessionWithProof",
+    stateMutability: "nonpayable",
+    inputs: [
+      ZKPASS_PROOF_TUPLE,
+      { name: "agent", type: "address" },
+      { name: "validAfter", type: "uint48" },
+      { name: "validUntil", type: "uint48" },
+      { name: "policyHash", type: "bytes32" },
+      { name: "calls", type: "tuple[]", components: [{ name: "target", type: "address" }, { name: "selector", type: "bytes4" }] },
+      { name: "limits", type: "tuple[]", components: [{ name: "token", type: "address" }, { name: "perCall", type: "uint128" }, { name: "daily", type: "uint128" }] },
+    ],
+    outputs: [{ name: "receiptId", type: "bytes32" }],
+  },
+] as const;
+
 export const EXTERNAL_PROOF_REGISTRY_ABI = [
+  {
+    type: "function",
+    name: "receiptIdOf",
+    stateMutability: "pure",
+    inputs: [{ name: "binding", type: "bytes32" }, { name: "schemaId", type: "bytes32" }],
+    outputs: [{ type: "bytes32" }],
+  },
+  {
+    type: "function",
+    name: "getReceipt",
+    stateMutability: "view",
+    inputs: [{ name: "receiptId", type: "bytes32" }],
+    outputs: [
+      {
+        type: "tuple",
+        components: [
+          { name: "provider", type: "bytes32" },
+          { name: "schemaId", type: "bytes32" },
+          { name: "taskId", type: "bytes32" },
+          { name: "uHash", type: "bytes32" },
+          { name: "publicFieldsHash", type: "bytes32" },
+          { name: "subject", type: "address" },
+          { name: "consumer", type: "address" },
+          { name: "registeredAt", type: "uint64" },
+          { name: "consumedAt", type: "uint64" },
+        ],
+      },
+    ],
+  },
+  {
+    type: "function",
+    name: "consume",
+    stateMutability: "nonpayable",
+    inputs: [{ name: "receiptId", type: "bytes32" }],
+    outputs: [],
+  },
   {
     type: "function",
     name: "registerZkPass",

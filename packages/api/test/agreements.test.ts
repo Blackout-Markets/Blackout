@@ -1,4 +1,4 @@
-import { decodeAbiParameters, getAddress, type Address, type Hex } from "viem";
+import { decodeAbiParameters, getAddress, stringToHex, type Address, type Hex } from "viem";
 import { describe, expect, it } from "vitest";
 import { AgreementError, availableTemplates, compileCondition, hashAgreement, prepareAgreement, prepareVesting, TEMPLATES, type AgreementContracts } from "../src/agreements";
 
@@ -118,10 +118,55 @@ describe("agreement templates", () => {
     expect(() => compileCondition(deep, C)).toThrow(/4 levels/);
   });
 
-  it("hashAgreement matches the engine vector (cast keccak of abi.encode)", () => {
-    const a = { payer: A(0xa), payee: A(0xb), asset: A(0xc), amount: "1000", deadline: NOW + 3600, salt: SALT, conditions: [{ module: A(6), params: `0x${"00".repeat(12)}${"0d".padStart(40, "0")}` as Hex }] };
+  it("hashAgreement matches the engine vector (cast keccak of abi.encode)", () => {    const a = { payer: A(0xa), payee: A(0xb), asset: A(0xc), amount: "1000", deadline: NOW + 3600, salt: SALT, conditions: [{ module: A(6), params: `0x${"00".repeat(12)}${"0d".padStart(40, "0")}` as Hex }] };
     // cast keccak $(cast abi-encode "f((address,address,address,uint256,uint64,bytes32,(address,bytes)[]))" ...) == engine.hashAgreement on anvil
     expect(hashAgreement(a)).toBe("0xfc5545b377ef88b3e26ade658bfd7d01b765316d2f217fce8385bbe5db2b6db3");
     expect(hashAgreement({ ...a, amount: "1001" })).not.toBe(hashAgreement(a));
+  });
+});
+
+describe("zkPass private proof condition", () => {
+  const CZ: AgreementContracts = { ...C, zkpass: A(0x11) };
+  const spec = { type: "zkpass" as const, schemaId: "proof-of-assets", subject: A(0xa), maxAge: 3600 };
+
+  it("encodes (schemaId, subject, maxAge) for ZkPassProofCondition", () => {
+    const node = compileCondition(spec, CZ);
+    expect(node.module).toBe(CZ.zkpass);
+    const [schema, subject, maxAge] = decodeAbiParameters([{ type: "bytes32" }, { type: "address" }, { type: "uint64" }], node.params);
+    expect(schema).toBe(stringToHex(spec.schemaId, { size: 32 }));
+    expect(subject).toBe(spec.subject);
+    expect(maxAge).toBe(3600n);
+  });
+
+  it("is refused without the module and validates its inputs", () => {
+    expect(() => compileCondition(spec, C)).toThrow(AgreementError);
+    for (const bad of [
+      { ...spec, schemaId: "" },
+      { ...spec, schemaId: "x".repeat(33) },
+      { ...spec, subject: "nope" as Address },
+      { ...spec, maxAge: -1 },
+      { ...spec, maxAge: 31 * 86400 },
+    ])
+      expect(() => compileCondition(bad, CZ)).toThrow(AgreementError);
+  });
+
+  it("appends after the template conditions via extraConditions", async () => {
+    const r = await prepareAgreement(
+      { ...base, template: "time_lock", params: { unlockAt: NOW + 600 }, extraConditions: [spec] },
+      CZ,
+      46630,
+      NOW,
+      undefined,
+      SALT,
+    );
+    expect(r.conditions.map((c) => c.type)).toEqual(["time_after", "zkpass"]);
+    expect(r.agreement.conditions).toHaveLength(2);
+    expect(r.agreement.conditions[1]!.module).toBe(CZ.zkpass);
+    expect(r.steps[1]!.summary).toContain("zkPass proof-of-assets");
+  });
+
+  it("caps the combined condition list at 16", async () => {
+    const many = Array.from({ length: 17 }, () => spec);
+    await expect(prepareAgreement({ ...base, template: "time_lock", params: { unlockAt: NOW + 600 }, extraConditions: many }, CZ, 46630, NOW, undefined, SALT)).rejects.toBeInstanceOf(AgreementError);
   });
 });

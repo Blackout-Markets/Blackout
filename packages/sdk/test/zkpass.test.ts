@@ -58,6 +58,37 @@ describe("zkPass via SDK -> REST", () => {
     expect(t.reason).toBe("validator signature");
   });
 
+  it("prepare returns the real TransGate launch args when ready, and the missing owner action when not", async () => {
+    const who = RESULT.recipient as `0x${string}`;
+    const p = await sdk(zkpass(true)).proofs.zkpass.prepare({ schemaId: SCHEMA, subject: who, maxAgeSeconds: 600 });
+    expect(p.ready).toBe(true);
+    expect(p.launch?.args).toEqual({ appId: "demo-app", schemaId: SCHEMA, recipient: who });
+    expect(p.condition?.module).toBe(REG);
+    expect(p.requirement).toMatchObject({ subject: who, maxAgeSeconds: 600, oneTimeUse: true });
+
+    const q = await sdk({ ...zkpass(true), appId: undefined }).proofs.zkpass.prepare({ schemaId: SCHEMA, subject: who });
+    expect(q.ready).toBe(false);
+    expect(q.launch).toBeNull();
+    expect(q.missing).toHaveLength(1);
+
+    await expect(sdk(zkpass(true)).proofs.zkpass.prepare({ schemaId: "nope", subject: who })).rejects.toMatchObject({ status: 404, code: "UNKNOWN_SCHEMA" });
+    await expect(sdk(zkpass(true)).proofs.zkpass.prepare({ schemaId: SCHEMA, subject: "nope" as `0x${string}` })).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("settlement proof-requirements bind the request to the settlement id", async () => {
+    const who = RESULT.recipient as `0x${string}`;
+    const id = `0x${"22".repeat(32)}` as `0x${string}`;
+    const p = await sdk(zkpass(true)).settlement.proofRequirements.prepare(id, { schemaId: SCHEMA, subject: who });
+    expect(p.requirement.binding).toBe(id);
+    expect(p.verify.body).toMatchObject({ binding: id });
+  });
+
+  it("agent proof-policy reports the gate status without exposing proof state", async () => {
+    const r = await sdk(zkpass(true)).agents.proofPolicy(RESULT.recipient as `0x${string}`, "0x00000000000000000000000000000000000000ac");
+    expect(r.gate).toBe("LIVE");
+    expect(r.requirement).toBeNull();
+  });
+
   it("status is honest: nothing deployed -> PLANNED, not configured -> no providers", async () => {
     const p = await sdk(zkpass(false)).proofs.providers();
     const m = (p.providers[0] as { modules: Record<string, string> }).modules;

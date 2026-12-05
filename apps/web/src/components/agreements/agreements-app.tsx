@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { erc20Abi, formatUnits, isAddress, parseUnits, type Address, type Hex } from "viem";
+import { decodeAbiParameters, erc20Abi, formatUnits, getAddress, isAddress, parseUnits, stringToHex, type Address, type Hex } from "viem";
 import { useAccount, useSwitchChain, useWriteContract, useSendTransaction } from "wagmi";
 
 type ChainId = (typeof import("@/lib/wagmi").wagmiConfig)["chains"][number]["id"];
@@ -11,8 +11,11 @@ type Asset = { address: Address; symbol: string; decimals: number };
 type Step = { to: Address; data: Hex; summary: string };
 type Agreement = { payer: Address; payee: Address; asset: Address; amount: string; deadline: number; salt: Hex; conditions: { module: Address; params: Hex }[] };
 type Saved = { id: Hex; title: string; agreement: Agreement; createdAt: number };
-type Status = { closed: boolean; registryStatus?: string; conditionsMet: boolean; conditions: { index: number; met: boolean }[]; canFinalize: boolean; canRefund: boolean };
+type Status = { closed: boolean; registryStatus?: string; conditionsMet: boolean; conditions: { index: number; module: Address; met: boolean }[]; canFinalize: boolean; canRefund: boolean };
 type Done = { title: string; hash: Hex; block?: number; gas?: string; url?: string; note: string };
+type ZkSchema = { schemaId: string; label: string; predicate: string };
+type ZkPassInfo = { available: boolean; status: string; condition?: Address; schemas: ZkSchema[] };
+type ZkPassCondition = { type: "zkpass"; schemaId: string; subject: Address; maxAge: number };
 
 const short = (h: string) => `${h.slice(0, 8)}…${h.slice(-6)}`;
 const STORE = "blackout.agreements";
@@ -31,7 +34,7 @@ async function api<T>(chainId: number, method: string, path: string, body?: unkn
   return j as T;
 }
 
-export function AgreementsApp({ chainId, assets }: { chainId: ChainId; assets: Asset[] }) {
+export function AgreementsApp({ chainId, assets, zkpass, conditionLabels = {} }: { chainId: ChainId; assets: Asset[]; zkpass?: ZkPassInfo; conditionLabels?: Record<string, string> }) {
   const account = useAccount();
   const { switchChain } = useSwitchChain();
   const { writeContractAsync } = useWriteContract();
@@ -52,7 +55,10 @@ export function AgreementsApp({ chainId, assets }: { chainId: ChainId; assets: A
   const [saved, setSaved] = useState<Saved[]>([]);
   const [status, setStatus] = useState<Record<string, Status | string>>({});
   const [vest, setVest] = useState({ firstUnlock: "", tranches: "4", intervalDays: "30", claimDays: "30" });
+  const [proof, setProof] = useState({ on: false, schemaId: zkpass?.schemas[0]?.schemaId ?? "", subject: "", maxAge: "60" });
   const vesting = tid === "vesting";
+  const proofSchema = zkpass?.schemas.find((s) => s.schemaId === proof.schemaId);
+  const proofSubject = proof.subject.trim() || owner || "";
 
   useEffect(() => {
     api<{ templates: Template[] }>(chainId, "GET", "/agreements/templates")
@@ -91,6 +97,15 @@ export function AgreementsApp({ chainId, assets }: { chainId: ChainId; assets: A
   };
   const send = (s: Step) => sendTransactionAsync({ to: s.to, data: s.data, chainId });
 
+  const zkpassCondition = (): ZkPassCondition => {
+    if (!zkpass?.available) throw new Error(`the zkPass proof condition is ${(zkpass?.status ?? "not configured").toLowerCase()} on this chain`);
+    if (!proofSchema) throw new Error("choose a zkPass schema");
+    if (!isAddress(proofSubject)) throw new Error("proof subject must be a wallet address (0x + 40 hex)");
+    const minutes = Number(proof.maxAge);
+    if (!Number.isInteger(minutes) || minutes < 1 || minutes > 7 * 24 * 60) throw new Error("max proof age must be 1 to 10080 minutes");
+    return { type: "zkpass", schemaId: proofSchema.schemaId, subject: getAddress(proofSubject), maxAge: minutes * 60 };
+  };
+
   const refresh = useCallback(
     async (list: Saved[]) => {
       const out: Record<string, Status | string> = {};
@@ -125,7 +140,8 @@ export function AgreementsApp({ chainId, assets }: { chainId: ChainId; assets: A
       }
       const value = parseUnits(amount || "0", meta.decimals);
       const deadline = Math.floor(Date.now() / 1000) + Math.round(Number(hours) * 3600);
-      const p = await api<{ agreement: Agreement; termsHash: Hex; steps: Step[]; engine: Address }>(chainId, "POST", "/agreements", { template: tid, params, payer: owner, payee, asset, amount: value.toString(), deadline });
+      const extraConditions = proof.on ? [zkpassCondition()] : [];
+      const p = await api<{ agreement: Agreement; termsHash: Hex; steps: Step[]; engine: Address }>(chainId, "POST", "/agreements", { template: tid, params, ...(extraConditions.length ? { extraConditions } : {}), payer: owner, payee, asset, amount: value.toString(), deadline });
       setBusy(`Approve ${meta.symbol} in your wallet`);
       await waitTx(await writeContractAsync({ address: asset, abi: erc20Abi, functionName: "approve", args: [p.engine, value], chainId }));
       setBusy("Confirm the agreement in your wallet");
@@ -215,6 +231,78 @@ export function AgreementsApp({ chainId, assets }: { chainId: ChainId; assets: A
         ) : (
           tpl && <p className="mt-3 text-sm text-fg-2">{tpl.about}</p>
         )}
+        {!vesting && (
+          <div className="mt-5 rounded-[10px] border border-line">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2.5">
+              <p className="label">Conditions</p>
+              <button
+                type="button"
+                aria-pressed={proof.on}
+                onClick={() => setProof({ ...proof, on: !proof.on })}
+                className={`rounded-md border px-3 py-1.5 font-mono text-xs ${proof.on ? "border-celadon text-celadon" : "border-line text-fg-2 hover:text-fg"}`}
+              >
+                {proof.on ? "− Private proof" : "+ Private proof"}
+              </button>
+            </div>
+            <div className="px-4 py-3">
+              <p className="font-mono text-[11px] text-fg-3">{tpl?.title ?? "Template"} · rule set by the chosen template</p>
+              {proof.on && (
+                <div className="mt-3 space-y-3 border-t border-line pt-3">
+                  {!zkpass?.available ? (
+                    <div className="rounded border border-warn/40 bg-warn/5 px-3 py-2">
+                      <p className="font-mono text-[11px] text-warn">zkPass proof condition: {zkpass?.status ?? "NOT CONFIGURED"}</p>
+                      <p className="mt-1 text-xs text-fg-2">
+                        {zkpass?.status === "PENDING ALLOW-LIST"
+                          ? "The contract is deployed but not allow-listed in SettlementFactory yet."
+                          : "Deploy ZkPassProofCondition on this chain before adding a private proof gate."}
+                      </p>
+                    </div>
+                  ) : zkpass.schemas.length === 0 ? (
+                    <p className="rounded border border-warn/40 bg-warn/5 px-3 py-2 font-mono text-[11px] text-warn">
+                      No zkPass schema configured. Set BLACKOUT_ZKPASS_SCHEMAS on the server.
+                    </p>
+                  ) : (
+                    <>
+                      <div className="flex items-baseline justify-between gap-2 font-mono text-[11px]">
+                        <span className="uppercase tracking-wider text-fg-3">Provider</span>
+                        <span className="text-fg-2">zkPass · TransGate</span>
+                      </div>
+                      <label className="block text-sm text-fg-2">
+                        Schema
+                        <select className={field} value={proof.schemaId} onChange={(e) => setProof({ ...proof, schemaId: e.target.value })}>
+                          {zkpass.schemas.map((s) => (
+                            <option key={s.schemaId} value={s.schemaId}>{s.label}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <div className="flex items-baseline justify-between gap-2 font-mono text-[11px]">
+                        <span className="uppercase tracking-wider text-fg-3">Requirement</span>
+                        <span className="text-right text-fg-2">{proofSchema?.predicate ?? "—"}</span>
+                      </div>
+                      <label className="block text-sm text-fg-2">
+                        Proof subject (wallet the proof is bound to)
+                        <input className={field} placeholder={owner ? `defaults to ${short(owner)}` : "0x…"} value={proof.subject} onChange={(e) => setProof({ ...proof, subject: e.target.value.trim() })} />
+                      </label>
+                      <label className="block text-sm text-fg-2">
+                        Max proof age (minutes)
+                        <input className={field} inputMode="numeric" value={proof.maxAge} onChange={(e) => setProof({ ...proof, maxAge: e.target.value })} />
+                      </label>
+                      <div className="flex items-baseline justify-between gap-2 font-mono text-[11px]">
+                        <span className="uppercase tracking-wider text-fg-3">One-time use</span>
+                        <span className="text-celadon">Enabled · task id registers once</span>
+                      </div>
+                      <p className="text-xs leading-relaxed text-fg-3">
+                        The agreement only releases while a valid {proofSchema?.label ?? "zkPass"} proof exists for{" "}
+                        {isAddress(proofSubject) ? short(proofSubject) : "the subject"}, at most {proof.maxAge || "0"} minutes old. Raw data is never
+                        stored on chain.
+                      </p>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <label className="text-sm text-fg-2 sm:col-span-2">
             Payee (public wallet, 0x + 40 hex)
@@ -288,6 +376,28 @@ export function AgreementsApp({ chainId, assets }: { chainId: ChainId; assets: A
             {saved.map((s) => {
               const st = status[s.id];
               const ok = typeof st === "object" ? st : undefined;
+              const zcIndex = zkpass?.condition
+                ? s.agreement.conditions.findIndex((c) => c.module.toLowerCase() === zkpass.condition!.toLowerCase())
+                : -1;
+              let zreq: { label: string; predicate: string; subject: string; maxAge: number; met: boolean } | undefined;
+              if (zcIndex >= 0) {
+                try {
+                  const [sid, subject, maxAge] = decodeAbiParameters(
+                    [{ type: "bytes32" }, { type: "address" }, { type: "uint64" }],
+                    s.agreement.conditions[zcIndex]!.params,
+                  );
+                  const schema = zkpass?.schemas.find((x) => stringToHex(x.schemaId, { size: 32 }).toLowerCase() === sid.toLowerCase());
+                  zreq = {
+                    label: schema?.label ?? "configured schema",
+                    predicate: schema?.predicate ?? "schema assertion",
+                    subject,
+                    maxAge: Number(maxAge),
+                    met: ok?.conditions.find((c) => c.index === zcIndex)?.met ?? false,
+                  };
+                } catch {
+                  zreq = undefined;
+                }
+              }
               return (
                 <li key={s.id} className="rounded-[10px] border border-line p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -297,9 +407,37 @@ export function AgreementsApp({ chainId, assets }: { chainId: ChainId; assets: A
                     </span>
                   </div>
                   {ok && (
-                    <p className="mt-1 font-mono text-[11px] text-fg-3">
-                      conditions {ok.conditions.map((c) => (c.met ? "✓" : "·")).join(" ")} · deadline {new Date(s.agreement.deadline * 1000).toLocaleString()}
-                    </p>
+                    <div className="mt-2">
+                      <ul className="space-y-1">
+                        {ok.conditions.map((c) => (
+                          <li key={c.index} className="flex items-center justify-between gap-3 font-mono text-[11px]">
+                            <span className="text-fg-3">{conditionLabels[c.module.toLowerCase()] ?? `Condition ${c.index + 1}`}</span>
+                            <span className={c.met ? "text-celadon" : "text-warn"}>{c.met ? "VERIFIED" : "WAITING"}</span>
+                          </li>
+                        ))}
+                      </ul>
+                      {zreq && (
+                        <dl className="mt-3 rounded border border-line px-3 py-2 font-mono text-[11px]" data-testid="agreement-proof">
+                          {(
+                            [
+                              ["Private proof", "zkPass · zkTLS"],
+                              ["Schema", zreq.label],
+                              ["Condition", zreq.predicate],
+                              ["Subject", short(zreq.subject)],
+                              ["Max age", `${zreq.maxAge}s`],
+                              ["Status", zreq.met ? "VERIFIED" : "WAITING"],
+                              ["Raw data", "NOT DISCLOSED"],
+                            ] as const
+                          ).map(([k, v]) => (
+                            <div key={k} className="flex flex-wrap items-baseline justify-between gap-2 py-0.5">
+                              <dt className="text-fg-3">{k}</dt>
+                              <dd className={v === "VERIFIED" || v === "NOT DISCLOSED" ? "text-celadon" : k === "Status" ? "text-warn" : "text-fg-2"}>{v}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                      )}
+                      <p className="mt-1 font-mono text-[11px] text-fg-3">deadline {new Date(s.agreement.deadline * 1000).toLocaleString()}</p>
+                    </div>
                   )}
                   {ok && !ok.closed && (
                     <div className="mt-3 flex flex-wrap gap-2">

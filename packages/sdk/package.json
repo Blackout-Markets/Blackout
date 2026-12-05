@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit -p .",
     "lint": "tsc --noEmit -p .",
     "test": "vitest run",
-    "e2e": "tsx scripts/e2e.ts"
+    "e2e": "tsx scripts/e2e.ts",
+    "e2e:zkpass": "tsx scripts/zkpass-e2e.ts"
   },
   "dependencies": {
     "@blackout/agent-policy": "workspace:*",

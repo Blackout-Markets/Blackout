@@ -17,8 +17,14 @@ export const WEBHOOK_EVENTS = [
   "quote.countered",
   "quote.accepted",
   "proof.required",
+  "proof.requested",
   "proof.verified",
   "proof.failed",
+  "proof.registered",
+  "proof.consumed",
+  "agent.session_unlocked_by_proof",
+  "settlement.proof_requirement_met",
+  "settlement.proof_requirement_failed",
   "settlement.funded",
   "settlement.ready",
   "settlement.finalized",
@@ -361,6 +367,44 @@ export function watchVault(hub: WebhookHub, opts: WatchOpts & { vault: Address }
       if (l.eventName === "NewNullifier") return ["shielded.nullifier", { ...base, nullifier: l.args.nullifier }];
       return undefined;
     },
+  });
+}
+
+export const ZKPASS_EVENTS_ABI = parseAbi([
+  "event ProofRegistered(bytes32 indexed receiptId, bytes32 indexed binding, bytes32 indexed schemaId, address subject, address consumer, bytes32 taskId)",
+  "event ProofConsumed(bytes32 indexed receiptId, address indexed consumer)",
+]);
+
+/** ExternalProofRegistry logs -> proof.registered / proof.consumed (ids and hashes only; no source data exists on chain). */
+export function watchExternalProofs(hub: WebhookHub, opts: WatchOpts & { registry: Address }) {
+  return watchLogs(hub, {
+    ...opts,
+    kind: "zkpass",
+    address: opts.registry,
+    abi: ZKPASS_EVENTS_ABI,
+    map: (l, b) => {
+      const base = { provider: "zkpass", registry: opts.registry, receiptId: l.args.receiptId, ...b };
+      if (l.eventName === "ProofRegistered")
+        return ["proof.registered", { ...base, binding: l.args.binding, schemaId: l.args.schemaId, subject: l.args.subject, consumer: l.args.consumer }];
+      if (l.eventName === "ProofConsumed") return ["proof.consumed", { ...base, consumer: l.args.consumer }];
+      return undefined;
+    },
+  });
+}
+
+export const AGENT_PROOF_GATE_EVENTS_ABI = parseAbi(["event SessionUnlockedByProof(address indexed agent, bytes32 indexed receiptId, uint64 grant)"]);
+
+/** AgentProofGate logs -> agent.session_unlocked_by_proof. Explicit gate list (topic-only filters are spoofable). */
+export function watchProofGates(hub: WebhookHub, opts: WatchOpts & { gates: Address[] }) {
+  return watchLogs(hub, {
+    ...opts,
+    kind: "proof-gates",
+    address: opts.gates,
+    abi: AGENT_PROOF_GATE_EVENTS_ABI,
+    map: (l, b) =>
+      l.eventName === "SessionUnlockedByProof"
+        ? ["agent.session_unlocked_by_proof", { gate: getAddress(l.address), agent: l.args.agent, receiptId: l.args.receiptId, grant: Number(l.args.grant), ...b }]
+        : undefined,
   });
 }
 

@@ -3,6 +3,8 @@ import { appChain, chainLabel, type AppChainId } from "@/lib/chain";
 import { erc20Abi, getAddress, isAddress, type Address } from "viem";
 import { AgreementsApp } from "@/components/agreements/agreements-app";
 import { clientFor, readJson } from "@/lib/server/receipts";
+import { zkpassConfig } from "@/lib/server/api";
+import { zkpassStatus } from "@blackout/api";
 
 export const metadata: Metadata = { title: "Programmable Agreements" };
 export const dynamic = "force-dynamic";
@@ -37,9 +39,44 @@ const BLOCKS = [
   ["All / Any / k-of-n", "Nest the blocks above, up to 4 levels, 8 per group."],
 ] as const;
 
+/** Address -> human label for the condition chain shown on each agreement. */
+const CONDITION_LABELS: [source: "chain" | "zkpass", key: string, label: string][] = [
+  ["chain", "TimeCondition", "Time"],
+  ["chain", "DeadlineCondition", "Deadline"],
+  ["chain", "SettlementCondition", "Settlement"],
+  ["chain", "AttestationCondition", "Attestation"],
+  ["chain", "ObjectionCondition", "Objection"],
+  ["chain", "PriceTriggerCondition", "Price"],
+  ["chain", "CompositeCondition", "Composite"],
+  ["zkpass", "ZkPassProofCondition", "zkPass proof"],
+];
+
+async function conditionLabels(CHAIN: AppChainId): Promise<Record<string, string>> {
+  const [chain, zkpass] = await Promise.all([readJson(`chain-${CHAIN}.json`), readJson(`zkpass-chain-${CHAIN}.json`)]);
+  const out: Record<string, string> = {};
+  for (const [source, key, label] of CONDITION_LABELS) {
+    const value = (source === "zkpass" ? zkpass : chain)?.[key];
+    if (typeof value === "string" && isAddress(value)) out[value.toLowerCase()] = label;
+  }
+  return out;
+}
+
 export default async function Page() {
   const CHAIN = await appChain();
   const list = await assets(CHAIN);
+  const labels = await conditionLabels(CHAIN);
+  const zk = await zkpassStatus(zkpassConfig, CHAIN);
+  const zkDeploy = await readJson(`zkpass-chain-${CHAIN}.json`);
+  const zkCondition =
+    typeof zkDeploy?.ZkPassProofCondition === "string" && isAddress(zkDeploy.ZkPassProofCondition as string)
+      ? getAddress(zkDeploy.ZkPassProofCondition as string)
+      : undefined;
+  const zkpass = {
+    available: zk.modules.proofGatedSettlement === "LIVE",
+    status: zk.modules.proofGatedSettlement,
+    condition: zkCondition,
+    schemas: zkpassConfig.schemas.map((s) => ({ schemaId: s.schemaId, label: s.label, predicate: s.predicate })),
+  };
   return (
     <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 sm:py-12">
       <p className="label">Module M1 · Programmable Agreements · {chainLabel(CHAIN)}</p>
@@ -58,7 +95,7 @@ export default async function Page() {
       </div>
       <section className="mt-10">
         {list.length ? (
-          <AgreementsApp chainId={CHAIN} assets={list} />
+          <AgreementsApp chainId={CHAIN} assets={list} zkpass={zkpass} conditionLabels={labels} />
         ) : (
           <p className="text-sm text-fg-2">AgreementEngine or its assets could not be read on chain {CHAIN} right now.</p>
         )}

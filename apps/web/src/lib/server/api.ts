@@ -1,5 +1,5 @@
 import { ZKPASS_EVM_ALLOCATOR } from "@blackout/proofs";
-import { alertWebhook, codeCheck, createApi, governanceCheck, Monitor, rpcCheck, watchAgentAccounts, watchEscrow, watcherCheck, watchTimelock, watchVault, webhookCheck, WebhookHub, type Check, type ZkPassConfig, type ZkPassSchema } from "@blackout/api";
+import { alertWebhook, codeCheck, createApi, governanceCheck, Monitor, rpcCheck, watchAgentAccounts, watchEscrow, watchExternalProofs, watchProofGates, watcherCheck, watchTimelock, watchVault, webhookCheck, WebhookHub, type Check, type ZkPassConfig, type ZkPassSchema } from "@blackout/api";
 import { getAddress, isAddress } from "viem";
 import { DEFAULT_CHAIN, localAnvil, robinhoodMainnet, robinhoodTestnet } from "@blackout/chains";
 import { canonicalMarkets } from "@blackout/market-data";
@@ -44,6 +44,11 @@ export const webhookHub = (g.__blackoutHub ??= (() => {
         // AgentAccounts to watch: BLACKOUT_WATCH_ACCOUNTS="0xabc…,0xdef…" (explicit list; topic-only filters are spoofable)
         const accounts = (process.env.BLACKOUT_WATCH_ACCOUNTS ?? "").split(",").map((x) => x.trim()).filter((x) => isAddress(x)).map((x) => getAddress(x));
         if (accounts.length) watchers.push(watchAgentAccounts(hub, { ...from, accounts }));
+        // zkPass: proof.registered / proof.consumed from the registry; agent.session_unlocked_by_proof from listed gates
+        const zkd = await zkpassConfig.deployment(chainId);
+        if (zkd?.registry) watchers.push(watchExternalProofs(hub, { ...from, registry: zkd.registry }));
+        const gates = (process.env.BLACKOUT_WATCH_PROOF_GATES ?? "").split(",").map((x) => x.trim()).filter((x) => isAddress(x)).map((x) => getAddress(x));
+        if (gates.length) watchers.push(watchProofGates(hub, { ...from, gates }));
         if (c.timelock) {
           // M7b: queued owner changes (AdminGate behind TimelockController); history from deploy so the queue is complete
           const tl = watchTimelock(hub, { ...from, fromBlock: c.fromBlock ?? 0n, timelock: c.timelock });
@@ -112,6 +117,8 @@ export const apiV1 = createApi({
     const engine = a("AgreementEngine");
     const factory = a("SettlementFactory");
     if (!engine || !factory) return undefined;
+    const zk = await readJson(`zkpass-chain-${chainId}.json`);
+    const zkpass = typeof zk?.ZkPassProofCondition === "string" && isAddress(zk.ZkPassProofCondition as string) ? getAddress(zk.ZkPassProofCondition as string) : undefined;
     return {
       engine,
       factory,
@@ -123,6 +130,7 @@ export const apiV1 = createApi({
       composite: a("CompositeCondition"),
       objection: a("ObjectionCondition"),
       priceTrigger: a("PriceTriggerCondition"),
+      zkpass,
     };
   },
   client: clientFor,

@@ -88,7 +88,7 @@ export async function DeployedContracts() {
                   >
                     <span className="text-[14px] text-fg">{r.name}</span>
                     <a
-                      href={explorerAddressUrl(id, r.address)}
+                      href={`${explorerAddressUrl(id, r.address)}?tab=contract`}
                       target="_blank"
                       rel="noreferrer"
                       className="break-all font-mono text-[12px] text-fg-2 hover:text-fg"

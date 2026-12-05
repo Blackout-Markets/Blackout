@@ -32,7 +32,7 @@ import {
 } from "viem";
 
 import { WebhookError, type WebhookHub } from "./webhooks";
-import { ZkPassApiError, zkpassRequirement, zkpassStatus, zkpassVerify, type ZkPassConfig } from "./zkpass";
+import { ZkPassApiError, zkpassAgentProofPolicy, zkpassConsume, zkpassPrepare, zkpassReceipt, zkpassRequirement, zkpassSessionWithProof, zkpassSettlementRequirements, zkpassStatus, zkpassVerify, type ZkPassConfig } from "./zkpass";
 import { AgreementError, agreementStatus, availableTemplates, prepareAgreement, prepareAttest, prepareVesting, prepareCall, prepareObject, prepareTrigger, FEED_ABI, TEMPLATES, type AgreementContracts, type AgreementStruct } from "./agreements";
 
 export * from "./monitor";
@@ -108,7 +108,8 @@ const AGENT_ACCOUNT_ABI = parseAbi([
 
 const NOT_IN_V1: Record<string, string> = {
   intents: "public intents are not offered in v1; use a private RFQ (POST /rfqs)",
-  proofs: "proofs are generated client-side (@blackout/circuits); v1 does not accept witnesses",
+  proofs:
+    "proof storage and lifecycle reads are not offered in v1; use POST /proofs/zkpass/prepare, POST /proofs/zkpass/verify and GET /proofs/zkpass/requirement",
   finalize: "T1 escrow settles atomically when the second party funds; there is no separate finalize",
 };
 
@@ -558,6 +559,23 @@ export function createApi(deps: ApiDeps): (req: Request) => Promise<Response> {
     ["POST", "rfqs/:id/cancel", async (c) => relayCall(() => deps.relay.cancel(c.body))],
     ["POST", "rfqs/:id/settlement", async (c) => relayCall(() => deps.relay.linkSettlement(c.body))],
     ["GET", "settlements/:id", async (c, [id]) => readDeal(c.chainId, id!)],
+    [
+      "POST",
+      "settlements/:id/proof-requirements",
+      async (c, [id]) => {
+        const b = (c.body ?? {}) as Record<string, unknown>;
+        return zk((z) => zkpassPrepare(z, c.chainId, { ...b, binding: idOf(id!) }));
+      },
+    ],
+    [
+      "GET",
+      "settlements/:id/proof-requirements",
+      async (c, [id]) => {
+        const q = new URLSearchParams(c.url.searchParams);
+        q.set("binding", idOf(id!));
+        return zk((z) => zkpassRequirement(z, deps.client(c.chainId), c.chainId, q));
+      },
+    ],
     ["POST", "settlements/:id/fund", async (c, [id]) => prepare(c, id!, "fund")],
     ["POST", "settlements/:id/gasless", async (c, [id]) => prepareGasless(c, id!)],
     ["POST", "settlements/:id/fund-for", async (c, [id]) => prepareFundFor(c, id!)],
@@ -691,8 +709,47 @@ export function createApi(deps: ApiDeps): (req: Request) => Promise<Response> {
       },
     ],
     ["POST", "agents/:address/simulate", async (c, [agent]) => simulate(c, agent!)],
+    [
+      "GET",
+      "agents/:address/proof-policy",
+      async (c, [agent]) => {
+        if (!isAddress(agent!)) throw bad("agent must be an address");
+        const account = c.url.searchParams.get("account") ?? "";
+        if (!isAddress(account)) throw bad("?account= must be the AgentAccount address");
+        const status = await zk((z) => zkpassStatus(z, c.chainId));
+        const binding = c.url.searchParams.get("binding");
+        let requirement = null;
+        if (binding) {
+          const q = new URLSearchParams(c.url.searchParams);
+          q.set("binding", binding);
+          requirement = await zk((z) => zkpassRequirement(z, deps.client(c.chainId), c.chainId, q));
+        }
+        return {
+          provider: status.provider,
+          agent: getAddress(agent!),
+          account: getAddress(account),
+          gate: status.modules.proofGatedAgentAuthority,
+          requirement,
+        };
+      },
+    ],
     ["GET", "proofs/providers", async (c) => ({ providers: deps.zkpass ? [await zk((z) => zkpassStatus(z, c.chainId))] : [] })],
     ["GET", "proofs/schemas", async () => ({ provider: "zkpass", appId: deps.zkpass?.appId ?? null, schemas: deps.zkpass?.schemas ?? [] })],
+    [
+      "POST",
+      "proofs/zkpass/prepare",
+      async (c) => {
+        const r = await zk((z) => zkpassPrepare(z, c.chainId, c.body));
+        if (r.ready)
+          hub?.emit(
+            "proof.requested",
+            c.chainId,
+            { provider: "zkpass", schemaId: r.schema.schemaId, subject: r.requirement.subject, binding: r.requirement.binding },
+            `${r.schema.schemaId}:${r.requirement.subject}:${now()}`,
+          );
+        return r;
+      },
+    ],
     [
       "POST",
       "proofs/zkpass/verify",
@@ -704,6 +761,21 @@ export function createApi(deps: ApiDeps): (req: Request) => Promise<Response> {
       },
     ],
     ["GET", "proofs/zkpass/requirement", async (c) => zk((z) => zkpassRequirement(z, deps.client(c.chainId), c.chainId, c.url.searchParams))],
+    ["GET", "proofs/:id", async (c, [id]) => zk((z) => zkpassReceipt(z, deps.client(c.chainId), c.chainId, id!, c.url.searchParams, now()))],
+    ["POST", "proofs/:id/consume", async (c, [id]) => zk((z) => zkpassConsume(z, deps.client(c.chainId), c.chainId, id!, c.body))],
+    [
+      "POST",
+      "settlements/:id/proof-requirements/check",
+      async (c, [id]) => {
+        const r = await zk((z) => zkpassSettlementRequirements(z, deps.client(c.chainId), c.chainId, id!, agreementOf(c.body).conditions));
+        if (r.requirements.length)
+          hub?.emit(r.met ? "settlement.proof_requirement_met" : "settlement.proof_requirement_failed", c.chainId, { settlementId: r.settlementId, requirements: r.requirements.map((x) => ({ schemaId: x.schemaId, status: x.status })) }, `${r.settlementId}:${r.met}`);
+        return r;
+      },
+    ],
+    // AgentProofGate (proof-gated authority): read the gate, prepare the principal's grantSessionWithProof tx
+    ["GET", "proof-gates/:gate", async (c, [gate]) => zk(() => zkpassAgentProofPolicy(deps.client(c.chainId), gate!))],
+    ["POST", "proof-gates/:gate/session-with-proof", async (c, [gate]) => zk((z) => zkpassSessionWithProof(z, deps.client(c.chainId), c.chainId, gate!, c.body, now()))],
     [
       "POST",
       "webhooks",

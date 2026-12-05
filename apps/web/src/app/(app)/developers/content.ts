@@ -64,6 +64,14 @@ export const ROUTE_GROUPS: { title: string; blurb: string; routes: Route[] }[] =
         notes: "terms must hash to the deal id, otherwise 409 TERMS_MISMATCH.",
       },
       { method: "POST", path: "/settlements/:id/refund", auth: "body", what: "Prepare a refund.", notes: "Only after the deadline (NOT_EXPIRED before)." },
+      {
+        method: "POST",
+        path: "/settlements/:id/proof-requirements",
+        auth: "unsigned",
+        what: "Preflight the zkPass proof bound to this settlement id (schema, subject, max age).",
+        notes: "Requires zkPass to be configured; readiness and missing owner actions are returned honestly.",
+      },
+      { method: "GET", path: "/settlements/:id/proof-requirements?schemaId=&subject=&maxAge=", auth: "none", what: "Is the proof requirement met on chain right now, plus the agreement condition params." },
     ],
   },
   {
@@ -98,6 +106,28 @@ export const ROUTE_GROUPS: { title: string; blurb: string; routes: Route[] }[] =
     routes: [
       { method: "GET", path: "/agents/:agent/policy?account=&token=", auth: "none", what: "On-chain session state and remaining per-call / daily limits." },
       { method: "POST", path: "/agents/:agent/simulate", auth: "eip712", what: "Dry-run the full policy pipeline. Nothing executes." },
+      {
+        method: "GET",
+        path: "/agents/:agent/proof-policy?account=&binding=&schemaId=&subject=&maxAge=",
+        auth: "none",
+        what: "zkPass proof-gated authority status, plus the on-chain requirement when a gate binding is given.",
+      },
+    ],
+  },
+  {
+    title: "Proofs (zkPass)",
+    blurb: "External zkTLS proofs. The server verifies a TransGate result, never source data; status is honest per chain.",
+    routes: [
+      { method: "GET", path: "/proofs/providers", auth: "none", what: "zkPass module status per chain (LIVE only when the contract exists)." },
+      { method: "GET", path: "/proofs/schemas", auth: "none", what: "Configured schemas and the DevHub app id (null until registered)." },
+      {
+        method: "POST",
+        path: "/proofs/zkpass/prepare",
+        auth: "none",
+        what: "Body {schemaId, subject, binding?, maxAgeSeconds?}. Returns the exact TransGate launch args when ready, the verify call and condition params.",
+      },
+      { method: "POST", path: "/proofs/zkpass/verify", auth: "none", what: "Body {schemaId, recipient, result, binding?}. Same checks as ZkPassVerifier; returns the log-safe receipt and an optional register tx." },
+      { method: "GET", path: "/proofs/zkpass/requirement?binding=&schemaId=&subject=&maxAge=", auth: "none", what: "Is the requirement met on chain now, plus the agreement condition params." },
     ],
   },
   {
@@ -171,6 +201,8 @@ export const SDK_GROUPS: { ns: string; methods: SdkMethod[] }[] = [
       { call: "get(id)", does: "Deal state." },
       { call: "prepareFund(id, terms, from?)", does: "Unsigned funding tx + approval." },
       { call: "prepareRefund(id, terms, from?)", does: "Unsigned refund tx." },
+      { call: "proofRequirements.prepare(id, { schemaId, subject })", does: "zkPass proof preflight bound to the settlement id." },
+      { call: "proofRequirements.get(id, { schemaId, subject })", does: "On-chain requirement status + condition params." },
       {
         call: "execute(tx, { confirm: true, dryRun? })",
         does: "Checks wallet and chain, simulates, sends the approval only if allowance is short, then sends. Refuses without confirm: true.",
@@ -201,6 +233,16 @@ export const SDK_GROUPS: { ns: string; methods: SdkMethod[] }[] = [
     methods: [
       { call: "policy(agent, account, token?)", does: "Session state and remaining limits." },
       { call: "simulate({ policy, request })", does: "Dry-run a request against the signed policy." },
+      { call: "proofPolicy(agent, account, { binding, schemaId, subject })", does: "Proof-gated authority status + on-chain requirement." },
+    ],
+  },
+  {
+    ns: "proofs",
+    methods: [
+      { call: "providers() / schemas()", does: "zkPass module status and configured schemas." },
+      { call: "zkpass.prepare({ schemaId, subject, binding? })", does: "TransGate launch args (when ready), verify call, condition params." },
+      { call: "zkpass.verify({ schemaId, recipient, result, binding? })", does: "Pre-check a TransGate result; optional register tx." },
+      { call: "zkpass.requirement({ binding, schemaId, subject, maxAge? })", does: "On-chain requirement status." },
     ],
   },
 ];
@@ -214,6 +256,11 @@ export const MCP_TOOLS: { name: string; kind: "read" | "write"; does: string }[]
   { name: "blackout_get_receipt", kind: "read", does: "Public receipt." },
   { name: "blackout_get_agent_policy", kind: "read", does: "Policy and remaining limits." },
   { name: "blackout_simulate_action", kind: "read", does: "Run the policy pipeline without acting." },
+  { name: "blackout_list_proof_schemas", kind: "read", does: "zkPass schemas and honest per-chain module status." },
+  { name: "blackout_prepare_zkpass_proof", kind: "read", does: "Preflight a proof; returns TransGate launch args and condition params." },
+  { name: "blackout_verify_external_proof", kind: "read", does: "Check a TransGate result; raw value is never returned." },
+  { name: "blackout_get_proof_requirement", kind: "read", does: "On-chain proof requirement status." },
+  { name: "blackout_get_agent_proof_policy", kind: "read", does: "Proof-gated authority status for an AgentAccount." },
   { name: "blackout_create_rfq", kind: "write", does: "Open an encrypted RFQ." },
   { name: "blackout_submit_quote", kind: "write", does: "Quote on an RFQ (dry-run only in v1)." },
   { name: "blackout_get_counters", kind: "read", does: "Decrypted counter prices on the agent's quotes." },

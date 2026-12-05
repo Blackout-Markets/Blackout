@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
 import { getAddress } from "viem";
+import { zkpassStatus } from "@blackout/api";
 import { appChain, chainLabel } from "@/lib/chain";
 import { AgentProof, ShieldedAgentProof } from "@/components/agents/agent-proof";
 import { AgentLive } from "@/components/agents/agent-live";
+import { AgentZkPassGate } from "@/components/agents/agent-zkpass-gate";
 import { PolicyBuilder } from "@/components/agents/policy-builder";
 import { MARKETS } from "@/lib/markets";
+import { zkpassConfig } from "@/lib/server/api";
 import { receiptContracts } from "@/lib/server/receipts";
 
 export const metadata: Metadata = { title: "Agent Control Center" };
@@ -17,6 +20,7 @@ export default async function Page() {
   const chainId = await appChain();
   const escrow = (await receiptContracts(chainId))?.escrow;
   const markets = MARKETS.map((m) => ({ symbol: m.symbol, address: getAddress(m.tokenAddress) }));
+  const zk = await zkpassStatus(zkpassConfig, chainId);
   return (
     <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 sm:py-12">
       <p className="label">Module M5 · {chainLabel(chainId)}</p>
@@ -27,6 +31,12 @@ export default async function Page() {
         if those checks are bypassed.
       </p>
 
+      <AgentZkPassGate
+        gate={zk.modules.proofGatedAgentAuthority}
+        transgate={zk.modules.transgate}
+        appId={zk.appId}
+        schemas={zkpassConfig.schemas}
+      />
       <PolicyBuilder chainId={chainId} markets={markets} escrow={escrow} usd={USDG} />
       <AgentLive chainId={chainId} />
       <AgentProof />

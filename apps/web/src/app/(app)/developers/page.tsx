@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { WEBHOOK_EVENTS } from "@blackout/api";
+import { WEBHOOK_EVENTS, zkpassStatus } from "@blackout/api";
 import { explorerAddressUrl } from "@blackout/chains";
 import { readJson } from "@/lib/server/receipts";
+import { zkpassConfig } from "@/lib/server/api";
 import {
   AUTH_LABEL,
   ERRORS,
@@ -32,6 +33,7 @@ const TOC = [
   ["errors", "Errors"],
   ["sdk", "SDK"],
   ["proofs", "Proofs & receipts"],
+  ["zkpass", "zkPass integration"],
   ["mcp", "Agents & MCP"],
   ["webhooks", "Webhooks"],
   ["contracts", "Contracts"],
@@ -212,6 +214,9 @@ export default async function Page() {
       label,
       groups: await contracts(id),
     })),
+  );
+  const zk = await Promise.all(
+    NETS.map(async ([id, label]) => ({ id, label, status: await zkpassStatus(zkpassConfig, id) })),
   );
   return (
     <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 sm:px-6 sm:py-12">
@@ -478,7 +483,61 @@ export default async function Page() {
       </section>
 
       <section className="mt-16">
-        <H2 id="mcp" label="08" title="Agents & MCP · @blackout/mcp">
+        <H2 id="zkpass" label="08" title="BLACKOUT × zkPass">
+          <p>
+            Private external data can become an input to settlement and agent authority without exposing the
+            underlying value. The integration is in code and tested, but not live: a module shows{" "}
+            <Code>LIVE</Code> only when its verifier, registry or condition really exists on that chain, and TransGate
+            shows <Code>CONNECTED</Code> only when a zkPass DevHub app id and schemas are configured.
+          </p>
+          <p>
+            Full technical notes:{" "}
+            <a href="https://github.com/Blackout-Markets/Blackout/blob/main/docs/ZKPASS_INTEGRATION.md" className="underline">
+              docs/ZKPASS_INTEGRATION.md
+            </a>
+            . Check a result in the{" "}
+            <Link href="/proofs" className="underline">
+              Proof Center
+            </Link>
+            .
+          </p>
+        </H2>
+        <div className="mt-6 grid gap-4 sm:grid-cols-2">
+          {zk.map((z) => (
+            <div key={z.id} className="rounded-md border border-line p-4">
+              <p className="flex items-baseline justify-between gap-2">
+                <span className="text-fg">{z.label}</span>
+                <span className="font-mono text-[11px] text-fg-3">
+                  app id {z.status.appId ? "configured" : "not configured"} · {z.status.schemas} schema
+                  {z.status.schemas === 1 ? "" : "s"}
+                </span>
+              </p>
+              <dl className="mt-3 divide-y divide-line font-mono text-xs">
+                {(
+                  [
+                    ["Proof-Gated Settlement", z.status.modules.proofGatedSettlement],
+                    ["Proof-Gated Agent Authority", z.status.modules.proofGatedAgentAuthority],
+                    ["TransGate", z.status.modules.transgate],
+                    ["Robinhood Verifier", z.status.modules.onchainVerifier],
+                  ] as const
+                ).map(([k, v]) => (
+                  <div key={k} className="flex items-baseline justify-between gap-3 py-1.5">
+                    <dt className="text-fg-3">{k}</dt>
+                    <dd className={v === "LIVE" || v === "CONNECTED" ? "text-celadon" : "text-fg-3"}>{v}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          ))}
+        </div>
+        <p className="mt-4 text-sm text-fg-3">
+          Raw private source data is never stored, logged, or sent to an LLM: only proof id, schema id, status,
+          timestamp and the wallet the proof is bound to cross the boundary.
+        </p>
+      </section>
+
+      <section className="mt-16">
+        <H2 id="mcp" label="09" title="Agents & MCP · @blackout/mcp">
           <p>
             An agent trades through an AgentAccount using a session key that
             holds gas only. Every write tool runs schema validation, your signed
@@ -512,7 +571,7 @@ export default async function Page() {
       </section>
 
       <section className="mt-16">
-        <H2 id="webhooks" label="09" title="Webhooks">
+        <H2 id="webhooks" label="10" title="Webhooks">
           <p>
             <Code>POST /api/v1/webhooks {"{ url, events }"}</Code> with your API
             key returns a signing secret once. Deliveries carry ids and statuses
@@ -536,7 +595,7 @@ export default async function Page() {
       <section className="mt-16">
         <H2
           id="contracts"
-          label="10"
+          label="11"
           title="Contracts on mainnet 4663 and testnet 46630"
         >
           <p>
@@ -587,9 +646,8 @@ export default async function Page() {
       </section>
 
       <section className="mt-16">
-        <H2 id="security" label="11" title="Security status">
+        <H2 id="security" label="12" title="Security status">
           <p>
-            <strong className="text-fg">Internally reviewed, unaudited.</strong>{" "}
             Findings and fixes are tracked in docs/INTERNAL_AUDIT.md: mutation
             testing (751 of 766 mutants killed, the rest equivalent), Foundry
             fuzz and invariant suites, and Halmos symbolic checks of escrow
