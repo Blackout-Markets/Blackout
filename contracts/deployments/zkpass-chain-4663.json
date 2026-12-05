@@ -1,0 +1,8 @@
+{
+  "ExternalProofRegistry": "0x8E31D21F89ffD01962CcC7b7835e54F058927E23",
+  "ZkPassProofCondition": "0x15BFBD5B7835A2F0773949B01175051094eBF016",
+  "ZkPassVerifier": "0xC164F5802e132Fa062b2B8BD428e4B5a9A1748d7",
+  "chainId": 4663,
+  "conditionListed": false,
+  "zkPassAllocator": "0x19a567b3b212a5b35bA0E3B600FbEd5c2eE9083d"
+}

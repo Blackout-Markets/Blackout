@@ -1,0 +1,8 @@
+{
+  "CredentialVerifier": "0xDB1D30C8e3Ff0e0c9f978Ab1A914CB5620C9D0DC",
+  "OwnershipVerifier": "0x6e7c2c47AF41883CA4B93fd818c4eE7E64672bb6",
+  "ProofRegistry": "0xC5fE186197661b175F60b366DF0cfBDda976fB65",
+  "SettlementDependencyVerifier": "0xfbDf34D9cf224bBeB8003624E2493E60189833A3",
+  "chainId": 4663,
+  "registered": false
+}
