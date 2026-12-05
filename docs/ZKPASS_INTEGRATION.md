@@ -292,15 +292,28 @@ Agent path: `grantSessionWithProof` replaces steps 3–5 and grants the session 
 
 ## 20. Mainnet proof links
 
-Not available yet. Before "live", fill in: deployment tx hashes, one valid proof + settlement tx, one refused
-settlement, one granted session, one refused session. See `docs/proofs/zkpass-mainnet.md` (to be created).
+Deployed on Robinhood Chain 4663 (`contracts/deployments/zkpass-chain-4663.json`):
+
+| contract | address | deploy tx |
+|---|---|---|
+| ZkPassVerifier (zkPass EVM allocator `0x19a567b3b212a5b35bA0E3B600FbEd5c2eE9083d`) | `0xC164F5802e132Fa062b2B8BD428e4B5a9A1748d7` | `0x4fcda7e12a5c6fa12ae3b868d9ecf17d6583b57188796293956d237527c56719` |
+| ExternalProofRegistry | `0x8E31D21F89ffD01962CcC7b7835e54F058927E23` | `0x9c051cdc85c4430f6e38c0972705e094d22f4ec2a9357b15f8831da25002b1e6` |
+| ZkPassProofCondition | `0x15BFBD5B7835A2F0773949B01175051094eBF016` | `0xad5cd1b3e5220f035c3998690e677a84b037111778c869afc1bf34f387661d9e` |
+
+Allow-listing the condition on the SettlementFactory is part of timelock operation
+`0x6d510939ec9e684950e3b3899782fc8fec286cb98ac3e2f0dbbce4e71f7e0623`, scheduled by the Safe in
+`0xc1b04e4bdc01ac2d22f7bc994b9cbe74fddf945ffcb1a848ac4029dc884eeb13` (2-of-3); executable after 2026-12-07 19:09:28 UTC
+(`contracts/deployments/proof-types-4663-safe-execute.json`). Until then proof-gated settlement reports
+`PENDING ALLOW-LIST`.
+
+Still to fill in once an app id and schemas exist: one valid proof + settlement tx, one refused settlement, one granted
+session, one refused session.
 
 ## What is still needed before "live"
 
 1. zkPass DevHub project (app id, domain `blackoutmarkets.xyz`) and two schemas: Proof of Assets (balance threshold)
    and Verified Account. Owner action: log in at https://dev.zkpass.org with a wallet.
-2. Deploy `DeployZkPass` on 4663 (~1.8M gas) and schedule `factory.setCondition(ZkPassProofCondition, true)` through
-   the Safe + 48 h timelock.
+2. ~~Deploy `DeployZkPass` on 4663~~ (done, §20); execute the scheduled timelock batch after its delay.
 3. Bundle the TransGate SDK in the web app and enable the in-page launch button (the prepare endpoint already returns
    the exact arguments).
 4. Mainnet evidence (see §20).
